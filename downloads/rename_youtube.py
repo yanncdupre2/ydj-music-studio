@@ -37,30 +37,55 @@ from common.apple_music import get_all_artists_from_app
 # ---------------------------------------------------------------------------
 DEFAULT_DIR = os.path.expanduser("~/Movies/YouTube Downloads")
 
+# "Official", plus the misspellings uploaders use: "Offical", "Oficial"
+OFFICIAL = r'Of{1,2}ici?al'
+
+# Words that mark a music video: "Official Music Video", "MV" (K-pop),
+# "Performance Clip", "Clip Officiel"
+VIDEO_WORDS = (
+    rf'(?:(?:{OFFICIAL}\s+)?(?:Music\s+)?(?:Video|MV)'
+    rf'|(?:{OFFICIAL}\s+)?Performance\s+(?:Clip|Video)'
+    r'|Clip\s+Officiel)'
+)
+
 # Patterns considered "video" tags — removed from title, replaced with (Video)
 VIDEO_TAGS = re.compile(
     r'\s*[\(\[]\s*'
-    r'(?:Official\s+)?'
-    r'(?:Music\s+)?'
-    r'(?:Video|Clip\s+Officiel|Official\s+Video|Official\s+Music\s+Video)'
+    + VIDEO_WORDS +
     r'(?:\s+\d+[Kk])?'  # e.g., "4K"
     r'\s*[\)\]]',
     re.IGNORECASE,
 )
 
-# Also catch "| Music Video" at end of title (no parens)
+# The same tags without brackets at the end of the title:
+# "| Music Video", "... Official MV", "... MV" (bare MV only in capitals)
 TRAILING_VIDEO_RE = re.compile(
-    r'\s*\|\s*(?:Music\s+)?Video\s*$',
+    rf'(?:\s*\|\s*(?:{OFFICIAL}\s+)?(?:Music\s+)?(?:Video|MV)'
+    rf'|\s+{OFFICIAL}\s+(?:Music\s+)?(?:Video|MV)'
+    r'|\s+(?-i:MV))\s*$',
     re.IGNORECASE,
 )
 
 # Lyrics video patterns — detected before stripping noise tags
+LYRICS_WORDS = rf'(?:Lyrics?|(?:{OFFICIAL}\s+)?Lyrics?\s+Video|Paroles)'
 LYRICS_VIDEO_TAGS = re.compile(
-    r'\s*[\(\[]\s*'
-    r'(?:Lyrics?|Official\s+Lyric\s+Video|Lyric\s+Video|Paroles)'
-    r'\s*[\)\]]',
+    r'\s*[\(\[]\s*' + LYRICS_WORDS + r'\s*[\)\]]',
     re.IGNORECASE,
 )
+
+# A whole " | "-separated segment that is only a tag ("｜ Official Music Video ｜")
+PIPE_VIDEO_SEGMENT = re.compile(VIDEO_WORDS, re.IGNORECASE)
+PIPE_LYRICS_SEGMENT = re.compile(LYRICS_WORDS, re.IGNORECASE)
+PIPE_NOISE_SEGMENT = re.compile(rf'(?:{OFFICIAL}\s+)?(?:Audio|Visuali[sz]er)', re.IGNORECASE)
+
+# Non-Latin name in brackets after a Latin one: "KATSEYE (캣츠아이)"
+# (Hangul, kana, CJK ideographs)
+CJK_BRACKETS_RE = re.compile(
+    r'\s*[\(\[][\sᄀ-ᇿ぀-ヿ㄰-㆏㐀-䶿一-鿿가-힯]+[\)\]]'
+)
+
+# Title in double quotes with no " - " separator: KATSEYE "Animal"
+QUOTED_TITLE_RE = re.compile(r'^(.+?)\s+"([^"]+)"\s*(.*)$')
 # Also catch bare "Lyrics" or "Paroles" as a standalone word (not in parens)
 LYRICS_BARE_RE = re.compile(
     r'(?:^|\s)[\-–—]\s*(?:Lyrics|Paroles)(?:\s|$)',
@@ -75,15 +100,25 @@ FEAT_PAREN_RE = re.compile(
     r'\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+(.+?)\s*[\)\]]',
     re.IGNORECASE,
 )
+# Inline feat runs to the next " - " separator or bracket, not to the end of the
+# name: "Alle Farben feat. Graham Candy - She Moves" keeps its title.
 FEAT_INLINE_RE = re.compile(
-    r'\s+(?:feat\.?|ft\.?|featuring)\s+(.+)',
+    r'\s+(?:feat\.?|ft\.?|featuring)\s+(.+?)(?=\s+[-–—]{1,2}\s+|\s*[\(\[]|$)',
+    re.IGNORECASE,
+)
+
+# What may follow a known artist at the start of a credit: "Erasure & X",
+# "Erasure x X", "Erasure feat. X". Not "and", "with", "," or "+": titles use them
+# too ("Love and Hate", "Hello, Goodbye", "Relax + The Wild Boys").
+COLLAB_JOINER_RE = re.compile(
+    r'\s*[&×]|\s+(?:x|vs\.?|feat\.?|ft\.?|featuring)\s',
     re.IGNORECASE,
 )
 
 # Common "noise" parenthetical tags to strip
 NOISE_TAGS = re.compile(
     r'\s*[\(\[]\s*(?:'
-    r'Official\s+Audio'
+    rf'{OFFICIAL}\s+Audio'
     r'|Audio'
     r'|Visuali[sz]er'
     r'|Karaoke\s+Version'
@@ -103,7 +138,7 @@ NOISE_TAGS = re.compile(
 FULLWIDTH_MAP = {
     '\uff1a': ' -',  # ： → " -" (often used as separator)
     '\uff5c': '|',   # ｜
-    '\uff02': '',     # ＂ → strip (decorative quotes)
+    '\uff02': '"',    # ＂ → '"': can mark the title (QUOTED_TITLE_RE), stripped at the end
     '\u2013': '-',    # –
     '\u2014': '-',    # —
     '\u3010': '[',   # 【 → [
@@ -170,9 +205,50 @@ def build_artist_set():
 
 def replace_fullwidth(text):
     """Replace fullwidth Unicode chars with ASCII equivalents."""
+    # "M/V" reaches us as "M⧸V": keep it one word, not "M + V"
+    text = re.sub(r'\bM⧸V\b', 'MV', text, flags=re.IGNORECASE)
     for fw, ascii_char in FULLWIDTH_MAP.items():
         text = text.replace(fw, ascii_char)
     return text
+
+
+def _is_emoji(c):
+    """Emoji and other pictographs ("🔥❄️"), plus the joiners and modifiers that build them."""
+    return (unicodedata.category(c) == 'So'
+            or c in '️‍'
+            or '\U0001f3fb' <= c <= '\U0001f3ff')
+
+
+def strip_emoji(text):
+    return ''.join(c for c in text if not _is_emoji(c))
+
+
+def split_pipe_segments(name):
+    """Drop " | "-separated segments that are only a tag, and note what they said.
+
+    Returns (name, is_video, is_lyrics, title_first). When a tag segment was
+    dropped and two segments without a " - " are left ("Valhalla Calling |
+    Official Music Video | Ragal Ironbull"), they are joined with " - " and
+    title_first is True: in that layout the artist or channel name comes last.
+    A name with no tag segment is returned unchanged.
+    """
+    segments = [s.strip() for s in re.split(r'\s*\|\s*', name)]
+    if len(segments) < 2:
+        return name, False, False, False
+    is_video = is_lyrics = False
+    kept = []
+    for seg in segments:
+        if PIPE_VIDEO_SEGMENT.fullmatch(seg):
+            is_video = True
+        elif PIPE_LYRICS_SEGMENT.fullmatch(seg):
+            is_lyrics = True
+        elif seg and not PIPE_NOISE_SEGMENT.fullmatch(seg):
+            kept.append(seg)
+    if len(kept) == len(segments):
+        return name, False, False, False
+    if len(kept) == 2 and not any(DASH_SEP_RE.search(s) for s in kept):
+        return f"{kept[0]} - {kept[1]}", is_video, is_lyrics, True
+    return ' | '.join(kept), is_video, is_lyrics, False
 
 
 def sanitize_filename(name):
@@ -191,11 +267,11 @@ def extract_feat(text):
         feats.append(m.group(1).strip())
     text = FEAT_PAREN_RE.sub('', text)
 
-    # Inline feat (at end of string)
+    # Inline feat (up to a " - " separator, a bracket or the end)
     m = FEAT_INLINE_RE.search(text)
     if m:
         feats.append(m.group(1).strip())
-        text = text[:m.start()]
+        text = text[:m.start()] + text[m.end():]
 
     feat_str = ', '.join(feats) if feats else None
     return text.strip(), feat_str
@@ -251,6 +327,23 @@ def find_artist_in_text(text, artist_lookup):
     return None, text
 
 
+def leads_with_artist(text, artist_lookup):
+    """True if text starts with a known artist followed by a collaborator
+    ("Erasure & Someone", "Erasure ft. Someone").
+
+    A known artist merely somewhere inside the text proves nothing: the title
+    "Way Too Self Aware" contains the library artist "Self".
+    """
+    text_norm = normalize_for_matching(text)
+    for norm_artist in artist_lookup:
+        if len(norm_artist) < 3 or norm_artist in AMBIGUOUS_SHORT_ARTISTS:
+            continue
+        if (text_norm.startswith(norm_artist)
+                and COLLAB_JOINER_RE.match(text_norm, len(norm_artist))):
+            return True
+    return False
+
+
 def strip_at_handle(text):
     """Remove @Handle prefix (e.g., '@VIZEofficial  x ') before artist name."""
     return re.sub(r'^@\S+\s+(?:x\s+)?', '', text).strip()
@@ -279,7 +372,25 @@ def _has_raw_tags(stem):
         or LYRICS_BARE_RE.search(cleaned)
         or NOISE_TAGS.search(cleaned)
         or any(fw in cleaned for fw in FULLWIDTH_MAP)
+        or '|' in cleaned
+        or CJK_BRACKETS_RE.search(cleaned)
+        or any(_is_emoji(c) for c in cleaned)
+        or _feat_in_title(cleaned)
     )
+
+
+def _feat_in_title(stem):
+    """A featured artist after the " - " belongs before it: "Artist ft. Guest - Title".
+
+    An "ft." inside a credit such as "(Pomplamoose ft. KO Mashup Video)" doesn't count.
+    """
+    parts = DASH_SEP_RE.split(stem, maxsplit=1)
+    if len(parts) < 2:
+        return False
+    title = parts[1]
+    if FEAT_PAREN_RE.search(title):
+        return True
+    return bool(FEAT_INLINE_RE.search(re.sub(r'[\(\[][^)\]]*[\)\]]', '', title)))
 
 
 def already_well_formed(stem):
@@ -300,12 +411,15 @@ def classify_and_parse(stem, artist_lookup):
 
     suffix is one of: '(Video)', '(Karaoke)', '(Lyrics Video)', or a preserved tag.
     """
-    name = replace_fullwidth(stem)
+    name = strip_emoji(replace_fullwidth(stem))
+    name, pipe_video, pipe_lyrics, title_first = split_pipe_segments(name)
 
     # Determine type (order matters: karaoke > lyrics > video)
     is_karaoke = bool(KARAOKE_RE.search(name))
-    is_lyrics = bool(LYRICS_VIDEO_TAGS.search(name)) or bool(LYRICS_BARE_RE.search(name))
-    is_video = bool(VIDEO_TAGS.search(name)) or bool(TRAILING_VIDEO_RE.search(name))
+    is_lyrics = (pipe_lyrics or bool(LYRICS_VIDEO_TAGS.search(name))
+                 or bool(LYRICS_BARE_RE.search(name)))
+    is_video = (pipe_video or bool(VIDEO_TAGS.search(name))
+                or bool(TRAILING_VIDEO_RE.search(name)))
 
     # Strip video tags (both parenthesized and trailing)
     name = VIDEO_TAGS.sub('', name)
@@ -317,6 +431,15 @@ def classify_and_parse(stem, artist_lookup):
 
     # Strip noise tags
     name = NOISE_TAGS.sub('', name)
+
+    # Drop a non-Latin repeat of the artist name: "KATSEYE (캣츠아이)"
+    name = CJK_BRACKETS_RE.sub('', name)
+
+    # No " - " separator but a quoted title: KATSEYE "Animal" -> KATSEYE - Animal
+    if not DASH_SEP_RE.search(name):
+        m = QUOTED_TITLE_RE.match(name.strip())
+        if m:
+            name = f"{m.group(1)} - {m.group(2)} {m.group(3)}"
 
     # If this is a karaoke file, aggressively strip any remaining
     # karaoke-related noise (bracketed groups, dash/pipe-separated tails, etc.)
@@ -376,7 +499,7 @@ def classify_and_parse(stem, artist_lookup):
 
         if len(all_parts) == 2:
             left, right = all_parts[0].strip(), all_parts[1].strip()
-            artist, title = _resolve_artist_title(left, right, artist_lookup)
+            artist, title = _resolve_artist_title(left, right, artist_lookup, title_first)
         else:
             # Multiple dash-separated segments — try each split point
             # Prefer the one where the left side matches an artist
@@ -412,6 +535,8 @@ def classify_and_parse(stem, artist_lookup):
         title = re.sub(r'^[\s\-–—:,|]+', '', title)
         title = re.sub(r'[\s\-–—:,|]+$', '', title)
         title = MULTI_SPACE_RE.sub(' ', title).strip()
+        # A title wrapped whole in quotes: BLACKPINK - 'Shut Down' -> Shut Down
+        title = re.sub(r"""^['‘"](.+)['’"]$""", r'\1', title)
 
     # Clean up artist
     if artist:
@@ -433,12 +558,13 @@ def classify_and_parse(stem, artist_lookup):
     return artist, title, suffix, feat
 
 
-def _resolve_artist_title(left, right, artist_lookup):
+def _resolve_artist_title(left, right, artist_lookup, title_first=False):
     """Given two parts split by ' - ', figure out which is artist and which is title.
 
     An exact artist match is returned with the library's spelling ("Depeche mode"
     -> "Depeche Mode"), so the file name matches the existing tracks, unless the
-    library itself spells that artist several ways.
+    library itself spells that artist several ways. title_first: with no artist
+    found, take the right part as the artist (pipe-separated uploads).
     """
     # 1. Exact match: left is a known artist
     known = try_exact_artist_match(left, artist_lookup)
@@ -450,19 +576,15 @@ def _resolve_artist_title(left, right, artist_lookup):
     if known:
         return known, left
 
-    # 3. Substring match: find an artist in the left part
-    found, remaining = find_artist_in_text(left, artist_lookup)
-    if found:
-        # If there's remaining text on the left, the whole left is likely a multi-artist string
+    # 3./4. One side starts with a known artist plus a collaborator: a
+    #       multi-artist credit ("Erasure & Someone")
+    if leads_with_artist(left, artist_lookup):
         return left, right
-
-    # 4. Substring match: find an artist in the right part
-    found, remaining = find_artist_in_text(right, artist_lookup)
-    if found:
+    if leads_with_artist(right, artist_lookup):
         return right, left
 
-    # 5. Default: left is artist, right is title
-    return left, right
+    # 5. Default: left is artist, right is title, unless the layout says title first
+    return (right, left) if title_first else (left, right)
 
 
 def build_new_name(artist, title, suffix, feat):
