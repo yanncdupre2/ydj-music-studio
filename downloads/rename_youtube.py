@@ -9,6 +9,7 @@ when the library spells that artist only one way.
 Output format:
     Artist - Title (Video).mp4          # for music videos
     Artist - Title (Lyrics Video).mp4   # for lyrics videos
+    Artist - Title (Visualizer Video).mp4  # for visualizers ("Official Visual")
     Artist - Title [Karaoke].mp4        # for karaoke tracks (square brackets)
     Artist ft. Guest - Title (Remix).mp4  # featuring + remix preserved
 
@@ -76,7 +77,13 @@ LYRICS_VIDEO_TAGS = re.compile(
 # A whole " | "-separated segment that is only a tag ("｜ Official Music Video ｜")
 PIPE_VIDEO_SEGMENT = re.compile(VIDEO_WORDS, re.IGNORECASE)
 PIPE_LYRICS_SEGMENT = re.compile(LYRICS_WORDS, re.IGNORECASE)
-PIPE_NOISE_SEGMENT = re.compile(rf'(?:{OFFICIAL}\s+)?(?:Audio|Visuali[sz]er)', re.IGNORECASE)
+PIPE_NOISE_SEGMENT = re.compile(rf'(?:{OFFICIAL}\s+)?Audio', re.IGNORECASE)
+
+# Visualizers become "(Visualizer Video)", the library's label for them:
+# "(Official Visual)", "(Visualizer)", "(Official Visualiser)", "(Visualization Video)"
+VISUALIZER_WORDS = rf'(?:{OFFICIAL}\s+)?Visual(?:i[sz](?:er|ation))?(?:\s+Video)?'
+VISUALIZER_TAGS = re.compile(r'\s*[\(\[]\s*' + VISUALIZER_WORDS + r'\s*[\)\]]', re.IGNORECASE)
+PIPE_VISUALIZER_SEGMENT = re.compile(VISUALIZER_WORDS, re.IGNORECASE)
 
 # Non-Latin name in brackets after a Latin one: "KATSEYE (캣츠아이)"
 # (Hangul, kana, CJK ideographs)
@@ -120,7 +127,6 @@ NOISE_TAGS = re.compile(
     r'\s*[\(\[]\s*(?:'
     rf'{OFFICIAL}\s+Audio'
     r'|Audio'
-    r'|Visuali[sz]er'
     r'|Karaoke\s+Version'
     r'|Karaoke\s+Songs?\s+With\s+Lyrics[^)\]]*'
     r'|Karaoke\s+Instrumental[^)\]]*'
@@ -215,7 +221,7 @@ def replace_fullwidth(text):
 def _is_emoji(c):
     """Emoji and other pictographs ("🔥❄️"), plus the joiners and modifiers that build them."""
     return (unicodedata.category(c) == 'So'
-            or c in '️‍'
+            or c in '\ufe0f\u200d'
             or '\U0001f3fb' <= c <= '\U0001f3ff')
 
 
@@ -226,29 +232,32 @@ def strip_emoji(text):
 def split_pipe_segments(name):
     """Drop " | "-separated segments that are only a tag, and note what they said.
 
-    Returns (name, is_video, is_lyrics, title_first). When a tag segment was
-    dropped and two segments without a " - " are left ("Valhalla Calling |
-    Official Music Video | Ragal Ironbull"), they are joined with " - " and
-    title_first is True: in that layout the artist or channel name comes last.
-    A name with no tag segment is returned unchanged.
+    Returns (name, tags, title_first), tags a set of 'video' / 'lyrics' /
+    'visualizer'. When a tag segment was dropped and two segments without a
+    " - " are left ("Valhalla Calling | Official Music Video | Ragal Ironbull"),
+    they are joined with " - " and title_first is True: in that layout the
+    artist or channel name comes last. A name with no tag segment is returned
+    unchanged.
     """
     segments = [s.strip() for s in re.split(r'\s*\|\s*', name)]
     if len(segments) < 2:
-        return name, False, False, False
-    is_video = is_lyrics = False
+        return name, set(), False
+    tags = set()
     kept = []
     for seg in segments:
         if PIPE_VIDEO_SEGMENT.fullmatch(seg):
-            is_video = True
+            tags.add('video')
         elif PIPE_LYRICS_SEGMENT.fullmatch(seg):
-            is_lyrics = True
+            tags.add('lyrics')
+        elif PIPE_VISUALIZER_SEGMENT.fullmatch(seg):
+            tags.add('visualizer')
         elif seg and not PIPE_NOISE_SEGMENT.fullmatch(seg):
             kept.append(seg)
     if len(kept) == len(segments):
-        return name, False, False, False
+        return name, set(), False
     if len(kept) == 2 and not any(DASH_SEP_RE.search(s) for s in kept):
-        return f"{kept[0]} - {kept[1]}", is_video, is_lyrics, True
-    return ' | '.join(kept), is_video, is_lyrics, False
+        return f"{kept[0]} - {kept[1]}", tags, True
+    return ' | '.join(kept), tags, False
 
 
 def sanitize_filename(name):
@@ -353,7 +362,7 @@ def strip_at_handle(text):
 # Karaoke uses square brackets; Video/Lyrics Video use parentheses.
 # Also matches a trailing " (N)" duplicate-index suffix.
 OUR_OUTPUT_TAGS = re.compile(
-    r'(?:\s*\((?:Video|Lyrics Video)\)|\s*\[Karaoke\]|\s*\(\d+\))+$'
+    r'(?:\s*\((?:Video|Lyrics Video|Visualizer Video)\)|\s*\[Karaoke\]|\s*\(\d+\))+$'
 )
 
 
@@ -371,6 +380,7 @@ def _has_raw_tags(stem):
         or LYRICS_VIDEO_TAGS.search(cleaned)
         or LYRICS_BARE_RE.search(cleaned)
         or NOISE_TAGS.search(cleaned)
+        or VISUALIZER_TAGS.search(cleaned)
         or any(fw in cleaned for fw in FULLWIDTH_MAP)
         or '|' in cleaned
         or CJK_BRACKETS_RE.search(cleaned)
@@ -409,17 +419,20 @@ def already_well_formed(stem):
 def classify_and_parse(stem, artist_lookup):
     """Parse a YouTube filename stem into (artist, title, suffix, feat).
 
-    suffix is one of: '(Video)', '(Karaoke)', '(Lyrics Video)', or a preserved tag.
+    suffix is one of: '[Karaoke]', '(Lyrics Video)', '(Visualizer Video)',
+    '(Video)', after any preserved tags.
     """
     name = strip_emoji(replace_fullwidth(stem))
-    name, pipe_video, pipe_lyrics, title_first = split_pipe_segments(name)
+    name, pipe_tags, title_first = split_pipe_segments(name)
 
-    # Determine type (order matters: karaoke > lyrics > video)
+    # Determine type (order matters: karaoke > lyrics > visualizer > video)
     is_karaoke = bool(KARAOKE_RE.search(name))
-    is_lyrics = (pipe_lyrics or bool(LYRICS_VIDEO_TAGS.search(name))
+    is_lyrics = ('lyrics' in pipe_tags or bool(LYRICS_VIDEO_TAGS.search(name))
                  or bool(LYRICS_BARE_RE.search(name)))
-    is_video = (pipe_video or bool(VIDEO_TAGS.search(name))
+    is_visualizer = 'visualizer' in pipe_tags or bool(VISUALIZER_TAGS.search(name))
+    is_video = ('video' in pipe_tags or bool(VIDEO_TAGS.search(name))
                 or bool(TRAILING_VIDEO_RE.search(name)))
+    name = VISUALIZER_TAGS.sub('', name)
 
     # Strip video tags (both parenthesized and trailing)
     name = VIDEO_TAGS.sub('', name)
@@ -477,7 +490,7 @@ def classify_and_parse(stem, artist_lookup):
         preserved_tags.append(m.group(0).strip())
         return ''
     name = re.sub(
-        r'\s*[\(\[]([^)\]]*(?:remix|remaster(?:ed)?|mix|edit|re-remix|filtered|instrumental|version|som original|visuali[sz]er)[^)\]]*)[\)\]]',
+        r'\s*[\(\[]([^)\]]*(?:remix|remaster(?:ed)?|mix|edit|re-remix|filtered|instrumental|version|som original)[^)\]]*)[\)\]]',
         collect_tag, name, flags=re.IGNORECASE,
     )
 
@@ -550,6 +563,8 @@ def classify_and_parse(stem, artist_lookup):
         suffix_parts.append('[Karaoke]')
     elif is_lyrics:
         suffix_parts.append('(Lyrics Video)')
+    elif is_visualizer:
+        suffix_parts.append('(Visualizer Video)')
     elif is_video:
         suffix_parts.append('(Video)')
 
