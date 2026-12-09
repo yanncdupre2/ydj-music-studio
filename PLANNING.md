@@ -230,23 +230,26 @@ end on 2026-11-21: a playlist created after the backup was absent in the
 restored library and present again after switching back. File-swap and
 agent-signalling restores were both rejected on that evidence.
 
-### Track identification: artist + name, with database ID as fallback
-Database IDs are captured at research time and can go stale before the write —
-the `/fill-missing-genres-years` workflow can leave hours between the two, and
-its `/tmp/recommendations.json` can be resumed a day later. Artist + name
-survives that gap; a database ID may not.
-
-Both taggers therefore apply the same two protections. `update_track_metadata()`
-takes optional `artist` and `name` and prefers them, falling back to database ID
-only when they are absent or the search fails. And before any write, both call
-`verify_track()` to confirm the database ID still resolves to the artist and
-name the user was shown, skipping loudly on mismatch rather than writing to
-whatever the ID now points at. The guard runs in `--dry-run` too, so a preview
+### Track identification: database ID, guarded by artist + name
+Both taggers write to a track by its database ID and nothing else; the artist
+and name the user was shown are a guard, never a lookup. `update_track_metadata()`
+refuses the write unless that ID's track has exactly that artist and name, case
+included, checked in the same AppleScript as the write. Before each write both
+taggers also call `verify_track()`, which runs in `--dry-run` too, so a preview
 surfaces stale IDs before a real run does.
 
-This matters because the keypress prompt identifies a track by artist and name
-while the write resolves it by ID. Without the check, approving one track could
-write to another.
+Why not look tracks up by artist + name: two copies of a song often share both
+(an older purchase next to a new import, an Apple Music copy next to a video),
+and Music compares names without case ("Love to Go" / "Love To Go"). A name
+lookup wrote to whichever copy came first: on 2026-12-08, 2 of 69 tagger writes
+landed on an older copy (Stairway To Heaven, Lush Life), the same cause as the
+Love To Go and Stronger videos left unwritten earlier.
+
+Database IDs are captured at research time and can go stale before the write:
+`/fill-missing-genres-years` can leave hours between the two, and its
+`/tmp/recommendations.json` can be resumed a day later. A stale ID fails the
+guard and is skipped with the track it now points at printed; re-run the
+research for those tracks rather than writing by name.
 
 ### Mixer: Rust engine primary, Python fallback
 The optimizer's inner loop is Rust via PyO3/maturin; Python owns all I/O and
@@ -347,8 +350,8 @@ and keeps agent context scoped to the area being worked on.
    Christine and the Queens - "3SEX" should be `New-Wave, Techno-Pop,
    Electro-Pop, Synth-Pop`, but it is an Apple Music **subscription** track
    (`cloudStatus = subscription`, `.m4p`) and is not reachable through
-   `library playlist 1` — neither by database ID nor by artist + name, the two
-   lookups every writer uses. It is addressable only via the playlist that
+   `library playlist 1` — neither by database ID, the lookup every writer uses,
+   nor by artist + name. It is addressable only via the playlist that
    contains it. Fixing it means editing by hand in Music.app, and the edit may
    not survive a library re-sync. Decide whether subscription tracks are in
    scope for tagging at all; if they are, the write path needs a

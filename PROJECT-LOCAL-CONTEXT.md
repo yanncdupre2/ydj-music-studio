@@ -9,7 +9,7 @@ paths, and integrations.
 
 ## Status by Area
 - **Mixer:** Rust SA + Held-Karp engine shipped (throughput measured 60x once, 2026-02-17, on a 17-track playlist (0.2 → 12.0 attempts/s) — a single benchmark, not a general guarantee; exact for n ≤ 20); live "Mixer input" reading, timestamped Markdown mix report, and opt-in `--export` write-back to a new Apple Music playlist (shipped 2026-06-27). **Open:** the input playlist name is still a string literal at `mixer/mixer.py:221` (`load_playlist_from_app("Mixer input")`) — track lists are no longer hardcoded, but the playlist name is.
-- **Library:** 4-source genre/year tagging, inconsistency resolver, and live AppleScript year+genre writes in production. Measured 2026-11-24 (iTunesLibrary dump, 8,622 DJ tracks): 0 missing year or genre; 43 lack BPM, 49 lack a key the mixer can read (53 tracks; 9 are deliberate exclusions in playlist "Mixed in Keys Exlusions", leaving 44: 34 never run through Mixed In Key, 4 with dual keys like `10B/10A`); 30 genre strings in use, 2 off-taxonomy. BPM and key come from Mixed In Key, not from this repo. Playlist "Needs Mixed In Key (2026-11-24)" holds the 40 of the 44 that MIK can analyse; the rest are 3 tracks with no local file (Sk8er Boi Video, Bronski Beat "Hit That Perfect Beat (12 Inch Version)", Love To Go Extended) and the DRM subscription track "3SEX" (has a key, lacks BPM). Artist spelling cleanup (`artist_spellings.py`) first run 2026-11-21: 81 artists, 714 tracks changed, 89 files moved; Björk switched to "Björk" 2026-11-22. 23 tracks refused with "File permission error (-54)" are cloud-only duplicates of local files that were fixed. 151 cloud-only duplicates of downloaded tracks (those 23 included) are in the playlist "Cloud duplicates to delete" for deletion by hand; their playlist memberships and stars were first carried to the downloaded copies (see `library-management/README.md`). **Open:** 1 subscription track (Mylene Farmer, "XXL (Blue Stahli Remix)") still has the old spelling; 247 tracks have no artist at all.
+- **Library:** 4-source genre/year tagging, inconsistency resolver, and live AppleScript year+genre writes in production. Measured 2026-11-24 (iTunesLibrary dump, 8,622 DJ tracks): 0 missing year or genre; 43 lack BPM, 49 lack a key the mixer can read (53 tracks; 9 are deliberate exclusions in playlist "Mixed in Keys Exlusions", leaving 44: 34 never run through Mixed In Key, 4 with dual keys like `10B/10A`); 30 genre strings in use, 2 off-taxonomy. BPM and key come from Mixed In Key, not from this repo. After the Mixed In Key pass, re-measured 2026-12-09 (8,680 DJ tracks, 11 in "Mixed in Keys Exlusions"): 5 lack BPM and 1 has no mixer-readable key ("All"); the 6 are listed in `TODO.md`. Artist spelling cleanup (`artist_spellings.py`) first run 2026-11-21: 81 artists, 714 tracks changed, 89 files moved; Björk switched to "Björk" 2026-11-22. 23 tracks refused with "File permission error (-54)" are cloud-only duplicates of local files that were fixed. The 151 cloud-only duplicates of downloaded tracks (those 23 included) were deleted by hand by 2026-12-08, after their playlist memberships and stars were carried to the downloaded copies (see `library-management/README.md`); the subscription track "XXL (Blue Stahli Remix)" now reads "Mylène Farmer". **Open:** 247 tracks have no artist at all.
 - **Downloads:** complete — yt-dlp rename + MKV→MP4 / Opus→AAC conversion.
 - **Karaoke:** `karaoke-process` script + SwiftUI GUI mature and in use.
 - **Pillarbox:** `scan.py` / `widen.py` / `apply.py` shipped 2026-11-10. First pass converted 231 videos in place (95 near-16:9 `letterbox-in-4x3` cropped, 13 `pillarbox-5x4` shape-corrected and filled, 123 `pillarbox-4x3` cropped to 4:3); backups checked and discarded. Not yet treated: 103 `letterbox-in-4x3` not near 16:9, 82 `pillarbox-other`, 21 `soft-sides` (about half false positives), and the 4:3 `native-narrow` files.
@@ -81,6 +81,7 @@ ydj-music-studio/
 │   ├── cleanup.py                 # Discrepancy finder and resolver
 │   ├── rename_music_file.py       # File renamer based on metadata
 │   ├── research_tracks.py         # 4-source metadata research
+│   ├── compilation_check/         # OCR a "Top 100" video, check its songs against the library
 │   ├── tag_tracks.py              # Interactive keypress tagger (live writes)
 │   └── README.md
 │
@@ -118,6 +119,7 @@ ydj-music-studio/
 ### Key Files
 - `library-management/research_tracks.py` - 4-source metadata research (duplicates, LLM, web, MusicBrainz)
 - `library-management/tag_tracks.py` - Interactive single-keypress batch tagger (AppleScript writes)
+- `library-management/compilation_check/` - Read a YouTube "Top 100" compilation's overlays (ffmpeg frames + Vision OCR) and report which songs the library has as video, audio or not at all (CSV); see its README
 - `library-management/resolve_inconsistencies.py` - Phase 1: detect inconsistency groups + MusicBrainz research
 - `library-management/resolve_tagger.py` - Phase 2: interactive resolver (Fix/Ignore/Skip per group)
 - `library-management/sources/genre_mapper.py` - Genre mapping and consensus logic
@@ -258,11 +260,21 @@ are the same track and file, not duplicates on disk. Dedupe by persistent ID
 before measuring, and remove repeats by hand in Music.app (Remove from
 Playlist), which deletes no library track.
 
+The trigger, found 2026-12-08: dragging several selected tracks onto a playlist
+adds each one once per track dragged (10 tracks -> each x10; a MacRumors thread
+on the macOS 27 Music app reports the same). Right-click -> Add to Playlist does
+not repeat (96 tracks into `MASTER LIST Key and Energy Set (ALL)`, 0 repeats),
+nor does AppleScript `duplicate` one track at a time (`add_tracks_to_playlist`,
+mixer `--export`). The Add to Playlist menu did not offer a playlist nested
+three folders deep; it appeared once the playlist was moved to the top level.
+
 ### Apple Music Integration
 **Reading:** Smart playlists read directly via AppleScript (e.g., "Genre or Year Blank")
-**Writing:** Year and genre updated via AppleScript (`tag_tracks.py`)
-  - Primary: Artist+name search (reliable, no XML dependency)
-  - Fallback: Database ID (legacy compatibility)
+**Writing:** Year and genre updated via AppleScript (`tag_tracks.py`, `resolve_tagger.py`)
+  - By database ID only; the write is refused unless that track has exactly the
+    artist and name the user approved (case included). Never look a track up by
+    artist + name to write it: same-named copies take the write (PLANNING.md,
+    "Track identification")
 **XML Export:** Used for bulk metadata reading (`~/YDJ Library.xml`)
 
 **Importing files** (learned on the 2026-11-11 Lefaou import, 1,449 MP3s):
@@ -295,17 +307,24 @@ yt-dlp "https://www.youtube.com/watch?v=...&list=PL..."
 # Safari must be signed in as ycdupre@gmail.com.
 
 # Naming: no "/" anywhere in library filenames (cross-platform export); yt-dlp's
-# "⧸" stand-in becomes " + ". Mashups: "Artist 1 & Artist 2 - Song A + Song B (...)":
+# "⧸" stand-in becomes " + ", except inside a library artist's name ("AC⧸DC" ->
+# "AC DC"; the artist tag stays "AC/DC"). Mashups: "Artist 1 & Artist 2 - Song A + Song B (...)":
 # original artists in song order; performer/remixer credit in parentheses, covers
 # and YDJ's own included ("(YDJ Mashup)", "(Pomplamoose ft. KO Mashup Video)");
 # no credit -> no "Mashup" word. Official "x"/"vs" collab/remix credits are not
 # mashups and stay as released.
-# rename_youtube.py mis-parses some titles (swapped artist, missing artist,
-# glued words): review the dry-run and fix outliers by hand rather than --apply blindly.
+# /ydj-dl also appends each download's path, YouTube Music artist and channel to
+# ~/.config/yt-dlp/ydj-dl-sources.jsonl; rename_youtube.py uses it to name uploads
+# whose title has no artist ("Hey Jude (Remastered 2015)" from a Topic channel).
+# For a file whose name gives no type it samples 3 frames: a moving picture gets
+# " (Video)"; a still picture (cover over the audio) is listed separately and, on
+# --apply, its AAC audio is copied to "Artist - Title.m4a" without re-encoding and
+# the .mp4 goes to the Trash (--no-probe skips this). It still mis-parses some
+# titles: review the dry-run and fix outliers by hand rather than --apply blindly.
 
-# Rename downloaded files to consistent format
-python3 downloads/rename_youtube.py          # dry-run
-python3 downloads/rename_youtube.py --apply  # actually rename
+# Rename downloaded files to consistent format (needs the venv: imports pandas)
+venv/bin/python3 downloads/rename_youtube.py          # dry-run
+venv/bin/python3 downloads/rename_youtube.py --apply  # rename, extract audio
 ```
 
 ### Media Processing (ffmpeg)
@@ -416,8 +435,9 @@ for a strategic review. The retired `/rebaseline-project` and
   prompt (`1` / `2` / `S`) in front of every live AppleScript write, and both
   call `verify_track()` before writing to confirm the database ID still resolves
   to the artist and name shown at the prompt — a mismatch is reported and
-  skipped, in `--dry-run` as well. In `tag_tracks.py` the keypress is at `:153`,
-  the identity check at `:178`, and the write at `:192`. `getch()` calls
+  skipped, in `--dry-run` as well. The write itself goes to that database ID and
+  re-checks artist and name in the same AppleScript. In `tag_tracks.py` the
+  keypress is at `:147`, the identity check at `:172`, and the write at `:186`. `getch()` calls
   `tty.setraw()`, so they need a real TTY: launch `run-tagger.sh` /
   `run-resolver.sh` in a **new Terminal window** via `osascript`, never inline
   in an agent shell. The `osascript` invocations live in the two
