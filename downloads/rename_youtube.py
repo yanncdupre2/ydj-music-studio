@@ -14,15 +14,26 @@ Output format:
     Artist - Title [Karaoke].mp4        # for karaoke tracks (square brackets)
     Artist ft. Guest - Title (Remix).mp4  # featuring + remix preserved
 
+A file whose name gives no type ("(Video)", "(Live Video)", "[Karaoke]"...) is
+looked at: a moving picture gets " (Video)"; a still picture (a cover over the
+audio) has its audio copied to "Artist - Title.m4a" without re-encoding and the
+.mp4 moved to the Trash. A name with no artist ("Hey Jude (Remastered 2015)",
+from a "- Topic" channel) gets the artist YouTube credits, read from the
+sources file /ydj-dl writes while downloading.
+
 Usage:
     python rename_youtube.py                     # dry-run (shows proposed renames)
     python rename_youtube.py --apply             # actually rename files
     python rename_youtube.py --dir /some/path    # use a different folder
+    python rename_youtube.py --no-probe          # names only: don't look at the picture
 """
 
 import argparse
+import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import unicodedata
 
@@ -38,6 +49,11 @@ from common.apple_music import get_all_artists_from_app
 # Constants
 # ---------------------------------------------------------------------------
 DEFAULT_DIR = os.path.expanduser("~/Movies/YouTube Downloads")
+# Written by /ydj-dl (yt-dlp --print-to-file): one JSON line per download
+SOURCES_FILE = os.path.expanduser("~/.config/yt-dlp/ydj-dl-sources.jsonl")
+TRASH_DIR = os.path.expanduser("~/.Trash")
+# Mean pixel difference (0-1) between sampled frames below which the picture is still
+STILL_THRESHOLD = 0.02
 
 # "Official", plus the misspellings uploaders use: "Offical", "Oficial"
 OFFICIAL = r'Of{1,2}ici?al'
@@ -706,10 +722,153 @@ def build_new_name(artist, title, suffix, feat):
     return sanitize_filename(' '.join(parts))
 
 
+# ---------------------------------------------------------------------------
+# Where each file came from, and whether its picture moves
+# ---------------------------------------------------------------------------
+CHANNEL_NOISE_RE = re.compile(r'\s*-\s*Topic$|VEVO$|\s+Official$|^Official\s+', re.IGNORECASE)
+
+# Type labels at the end of a name: "(Video)", "(Live Video)", "(Exotic Car Video)", "[Karaoke]"
+TYPE_SUFFIX_RE = re.compile(r'(?:Video\)|\[Karaoke\])$')
+
+
+def load_sources(path):
+    """Basename -> {'artists': [...], 'channel': ...}, as /ydj-dl recorded each download."""
+    sources = {}
+    if not os.path.exists(path):
+        return sources
+    with open(path, encoding='utf-8') as fh:
+        for line in fh:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if entry.get('filepath'):
+                sources[os.path.basename(entry['filepath'])] = entry
+    return sources
+
+
+def match_artist_loose(text, artist_lookup):
+    """A library artist's spelling for text, also ignoring spaces ("johnlennon")."""
+    known = try_exact_artist_match(text, artist_lookup)
+    if known:
+        return known
+    squeezed = normalize_for_matching(text).replace(' ', '')
+    hits = {v for k, v in artist_lookup.items() if v and k.replace(' ', '') == squeezed}
+    return hits.pop() if len(hits) == 1 else None
+
+
+def artist_from_source(source, artist_lookup):
+    """The artist YouTube Music credits for the upload, else its channel when that is a
+    library artist ("Deep Purple Official" -> "Deep Purple"). A label or fan channel
+    ("Ultra Records", "GoldenMusic") gives nothing."""
+    if not source:
+        return None
+    artists = source.get('artists') or []
+    if artists:
+        return match_artist_loose(artists[0], artist_lookup) or artists[0]
+    channel = CHANNEL_NOISE_RE.sub('', source.get('channel') or '').strip()
+    return match_artist_loose(channel, artist_lookup) if channel else None
+
+
+def media_duration(path):
+    out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                          '-of', 'csv=p=0', path], capture_output=True, text=True).stdout.strip()
+    try:
+        return float(out)
+    except ValueError:
+        return None
+
+
+def picture_is_still(path):
+    """True when frames at 20%, 50% and 80% of the file show (nearly) the same picture:
+    a cover or photo over the audio, not a music video. None when it can't be read."""
+    duration = media_duration(path)
+    if not duration:
+        return None
+    frames = []
+    for frac in (0.2, 0.5, 0.8):
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{duration * frac:.2f}', '-i', path,
+                              '-frames:v', '1', '-vf', 'scale=64:36,format=gray',
+                              '-f', 'rawvideo', '-'], capture_output=True).stdout
+        if len(raw) != 64 * 36:
+            return None
+        frames.append(raw)
+    diff = max(sum(abs(a - b) for a, b in zip(x, y)) / len(x) / 255
+               for x, y in ((frames[0], frames[1]), (frames[0], frames[2]), (frames[1], frames[2])))
+    return diff < STILL_THRESHOLD
+
+
+def move_to_trash(path):
+    """Move a file to the macOS Trash, never over a file already there."""
+    stem, ext = os.path.splitext(os.path.basename(path))
+    dest = os.path.join(TRASH_DIR, stem + ext)
+    n = 2
+    while os.path.exists(dest):
+        dest = os.path.join(TRASH_DIR, f"{stem} {n}{ext}")
+        n += 1
+    shutil.move(path, dest)
+
+
+def extract_audio(src, dst):
+    """Copy the AAC audio of src into dst (.m4a) without re-encoding, check its length,
+    then move src to the Trash."""
+    codec = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries',
+                            'stream=codec_name', '-of', 'csv=p=0', src],
+                           capture_output=True, text=True).stdout.strip()
+    if codec != 'aac':
+        raise RuntimeError(f"its audio is {codec or 'missing'}, not AAC: left as is")
+    subprocess.run(['ffmpeg', '-v', 'error', '-n', '-i', src, '-map', '0:a:0', '-c:a', 'copy',
+                    '-map_metadata', '-1', '-movflags', '+faststart', dst], check=True)
+    d_src, d_dst = media_duration(src), media_duration(dst)
+    if d_src is None or d_dst is None or abs(d_src - d_dst) > 1.0:
+        move_to_trash(dst)
+        raise RuntimeError(f"the .m4a came out {d_dst}s long, the .mp4 is {d_src}s: .mp4 kept")
+    move_to_trash(src)
+
+
+def plan_file(fname, directory, artist_lookup, sources, probe):
+    """Decide what happens to one .mp4: (new_name, artist, notes). new_name ends in .m4a
+    when the picture is still; artist is 'SKIP' for a name already in our format."""
+    stem = fname[:-4]
+    notes = []
+    if already_well_formed(stem) and not _has_raw_tags(stem):
+        artist, new_stem = 'SKIP', stem
+    else:
+        artist, title, suffix, feat = classify_and_parse(stem, artist_lookup)
+        # No artist in the name ("Hey Jude (Remastered 2015)" from a "- Topic" channel):
+        # take the one YouTube credits, unless the name already holds it
+        src_artist = artist_from_source(sources.get(fname), artist_lookup)
+        if (src_artist
+                and normalize_for_matching(src_artist) not in normalize_for_matching(stem)
+                and (artist is None or not DASH_SEP_RE.search(replace_fullwidth(stem)))):
+            artist, title, suffix, feat = classify_and_parse(f"{src_artist} - {stem}", artist_lookup)
+            notes.append(f"artist from YouTube: {src_artist}")
+        new_stem = build_new_name(artist, title, suffix, feat)
+
+    ext = '.mp4'
+    if probe and not TYPE_SUFFIX_RE.search(new_stem):
+        still = picture_is_still(os.path.join(directory, fname))
+        if still:
+            ext = '.m4a'
+            notes.append("still picture: audio saved as .m4a, .mp4 to the Trash")
+        elif still is False:
+            new_stem += ' (Video)'
+            notes.append("moving picture: (Video) added")
+        else:
+            notes.append("couldn't read the picture")
+    if artist == 'SKIP' and new_stem + ext != fname:
+        artist = None if not DASH_SEP_RE.search(new_stem) else new_stem.split(' - ')[0]
+    return new_stem, ext, artist, notes
+
+
 def main():
     parser = argparse.ArgumentParser(description='Rename YouTube downloads to consistent format.')
     parser.add_argument('--dir', default=DEFAULT_DIR, help='Directory with .mp4 files')
     parser.add_argument('--apply', action='store_true', help='Actually rename (default is dry-run)')
+    parser.add_argument('--sources', default=SOURCES_FILE,
+                        help='Artist and channel of each download, as /ydj-dl records them')
+    parser.add_argument('--no-probe', action='store_true',
+                        help="Don't look at the picture (no (Video) added, no .m4a)")
     args = parser.parse_args()
 
     directory = os.path.expanduser(args.dir)
@@ -720,103 +879,85 @@ def main():
     print("Loading Apple Music library (live via AppleScript)...")
     artist_lookup = build_artist_set()
     print(f"Loaded {len(artist_lookup)} unique artist names.\n")
+    sources = load_sources(os.path.expanduser(args.sources))
 
     files = sorted(f for f in os.listdir(directory) if f.lower().endswith('.mp4'))
     if not files:
         print("No .mp4 files found.")
         return
 
-    renames = []
-    skipped = []
-    unmatched = []
-
     # First pass: compute desired names and count conflicts
-    parsed = []  # list of (fname, new_name, new_stem, artist)
+    parsed = []  # (fname, new_stem, ext, artist, notes)
     target_counts = {}
     for fname in files:
-        stem = fname[:-4]
-
-        # Skip re-parsing files that are already well-formed and have no raw tags to normalize
-        if already_well_formed(stem) and not _has_raw_tags(stem):
-            parsed.append((fname, fname, stem, 'SKIP'))
-            key = fname.lower()
-            target_counts[key] = target_counts.get(key, 0) + 1
-            continue
-
-        artist, title, suffix, feat = classify_and_parse(stem, artist_lookup)
-        new_stem = build_new_name(artist, title, suffix, feat)
-        new_name = new_stem + '.mp4'
-        key = new_name.lower()
+        new_stem, ext, artist, notes = plan_file(fname, directory, artist_lookup, sources,
+                                                 not args.no_probe)
+        key = (new_stem + ext).lower()
         target_counts[key] = target_counts.get(key, 0) + 1
-        parsed.append((fname, new_name, new_stem, artist))
+        parsed.append((fname, new_stem, ext, artist, notes))
 
     # Second pass: assign indexed names where there are conflicts
+    renames, to_audio, unmatched, skipped = [], [], [], []
     target_seen = {}
-    for fname, new_name, new_stem, artist in parsed:
-        if artist == 'SKIP':
-            skipped.append(fname)
-            continue
-
+    for fname, new_stem, ext, artist, notes in parsed:
+        new_name = new_stem + ext
         key = new_name.lower()
-
-        # If multiple files map to the same name, add an index
         if target_counts[key] > 1:
             idx = target_seen.get(key, 0) + 1
             target_seen[key] = idx
             if idx > 1:
-                new_name = f"{new_stem} ({idx}).mp4"
-        # Also check if target already exists on disk (from a file not being renamed)
-        elif os.path.exists(os.path.join(directory, new_name)) and new_name != fname:
-            # Find next available index
+                new_name = f"{new_stem} ({idx}){ext}"
+        elif new_name != fname and os.path.exists(os.path.join(directory, new_name)):
             idx = 2
-            while os.path.exists(os.path.join(directory, f"{new_stem} ({idx}).mp4")):
+            while os.path.exists(os.path.join(directory, f"{new_stem} ({idx}){ext}")):
                 idx += 1
-            new_name = f"{new_stem} ({idx}).mp4"
+            new_name = f"{new_stem} ({idx}){ext}"
 
+        entry = (fname, new_name, notes)
         if artist is None:
-            # Listed for review even when the name stays: "Hey Jude (Remastered 2015)"
-            # from a "- Topic" channel has no artist to file it under
-            unmatched.append((fname, new_name))
+            # Listed for review even when the name stays the same
+            unmatched.append(entry)
         elif new_name == fname:
             skipped.append(fname)
+        elif ext == '.m4a':
+            to_audio.append(entry)
         else:
-            renames.append((fname, new_name))
+            renames.append(entry)
 
-    # Display results
-    if renames:
-        print(f"=== Proposed renames ({len(renames)}) ===\n")
-        for old, new in renames:
+    def show(title, entries):
+        if not entries:
+            return
+        print(f"=== {title} ({len(entries)}) ===\n")
+        for old, new, notes in entries:
             print(f"  {old}")
-            print(f"    -> {new}\n")
+            print(f"    -> {new}" + (f"   [{'; '.join(notes)}]" if notes else "") + "\n")
 
-    if unmatched:
-        print(f"=== No artist detected ({len(unmatched)}) — please review ===\n")
-        for old, new in unmatched:
-            print(f"  {old}")
-            print(f"    -> {new}\n")
-
+    show("Proposed renames", renames)
+    show("Still picture: audio to .m4a, .mp4 to the Trash", to_audio)
+    show("No artist detected — please review", unmatched)
     if skipped:
         print(f"=== Already correct ({len(skipped)}) ===\n")
         for s in skipped:
             print(f"  {s}")
         print()
 
-    # Apply
-    if args.apply and (renames or unmatched):
-        all_renames = renames + [(o, n) for o, n in unmatched if o != n]
-        print(f"Renaming {len(all_renames)} file(s)...")
+    work = [e for e in renames + to_audio + unmatched if e[0] != e[1]]
+    if args.apply and work:
+        print(f"Processing {len(work)} file(s)...")
         errors = 0
-        for old, new in all_renames:
-            old_path = os.path.join(directory, old)
-            new_path = os.path.join(directory, new)
+        for old, new, _ in work:
+            old_path, new_path = os.path.join(directory, old), os.path.join(directory, new)
             try:
-                os.rename(old_path, new_path)
+                if new.endswith('.m4a'):
+                    extract_audio(old_path, new_path)
+                else:
+                    os.rename(old_path, new_path)
                 print(f"  OK: {new}")
-            except OSError as e:
+            except (OSError, RuntimeError, subprocess.CalledProcessError) as e:
                 print(f"  ERROR: {old} -> {new}: {e}")
                 errors += 1
-        print(f"\nDone! ({len(all_renames) - errors} renamed, {errors} errors)")
-    elif not args.apply and (renames or unmatched):
+        print(f"\nDone! ({len(work) - errors} done, {errors} errors)")
+    elif not args.apply and work:
         print("Dry run — use --apply to rename files.")
 
 
