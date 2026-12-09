@@ -10,6 +10,7 @@ Output format:
     Artist - Title (Video).mp4          # for music videos
     Artist - Title (Lyrics Video).mp4   # for lyrics videos
     Artist - Title (Visualizer Video).mp4  # for visualizers ("Official Visual")
+    Artist - Title (Live Video).mp4     # for live performances ("(LIVE)")
     Artist - Title [Karaoke].mp4        # for karaoke tracks (square brackets)
     Artist ft. Guest - Title (Remix).mp4  # featuring + remix preserved
 
@@ -41,10 +42,14 @@ DEFAULT_DIR = os.path.expanduser("~/Movies/YouTube Downloads")
 # "Official", plus the misspellings uploaders use: "Offical", "Oficial"
 OFFICIAL = r'Of{1,2}ici?al'
 
-# Words that mark a music video: "Official Music Video", "MV" (K-pop),
-# "Performance Clip", "Clip Officiel"
+# Picture-quality words: "Official 4K Video", "Official HD Video", "[Audio HQ]"
+QUALITY = r'(?:4K|HD|HQ|UHD|\d{3,4}p)'
+
+# Words that mark a music video: "Official Music Video", "Official 4K Video",
+# "Official Video Remastered 4K", "MV" (K-pop), "Performance Clip", "Clip Officiel"
 VIDEO_WORDS = (
-    rf'(?:(?:{OFFICIAL}\s+)?(?:Music\s+)?(?:Video|MV)'
+    rf'(?:(?:{OFFICIAL}\s+)?(?:{QUALITY}\s+)?(?:Music\s+)?(?:Video|MV)'
+    rf'(?:\s+Remastered)?(?:\s+{QUALITY})?'
     rf'|(?:{OFFICIAL}\s+)?Performance\s+(?:Clip|Video)'
     r'|Clip\s+Officiel)'
 )
@@ -53,7 +58,6 @@ VIDEO_WORDS = (
 VIDEO_TAGS = re.compile(
     r'\s*[\(\[]\s*'
     + VIDEO_WORDS +
-    r'(?:\s+\d+[Kk])?'  # e.g., "4K"
     r'\s*[\)\]]',
     re.IGNORECASE,
 )
@@ -77,7 +81,28 @@ LYRICS_VIDEO_TAGS = re.compile(
 # A whole " | "-separated segment that is only a tag ("｜ Official Music Video ｜")
 PIPE_VIDEO_SEGMENT = re.compile(VIDEO_WORDS, re.IGNORECASE)
 PIPE_LYRICS_SEGMENT = re.compile(LYRICS_WORDS, re.IGNORECASE)
-PIPE_NOISE_SEGMENT = re.compile(rf'(?:{OFFICIAL}\s+)?Audio', re.IGNORECASE)
+PIPE_NOISE_SEGMENT = re.compile(rf'(?:{OFFICIAL}\s+)?Audio|{QUALITY}', re.IGNORECASE)
+
+# A fan upscale of a music video: "[4K AI Remastered]", "(AI Upscaled 4K)". Only with
+# "AI" or a quality word: a bare "(Remastered)" is about the audio and is kept.
+UPSCALE_TAGS = re.compile(
+    r'\s*[\(\[]\s*(?:'
+    rf'(?:{QUALITY}\s+)?AI\s+(?:Remaster(?:ed)?|Upscaled?)(?:\s+{QUALITY})?'
+    rf'|{QUALITY}\s+(?:Remaster(?:ed)?|Upscaled?)'
+    rf'|(?:Remaster(?:ed)?|Upscaled?)\s+(?:in\s+)?{QUALITY}'
+    r')\s*[\)\]]',
+    re.IGNORECASE,
+)
+
+# Live performances become "(Live Video)", the library's label: "(LIVE)", "(Live Performance)".
+# A place or date ("Live at Wembley") is kept as part of the title.
+LIVE_TAGS = re.compile(
+    rf'\s*[\(\[]\s*(?:{OFFICIAL}\s+)?Live(?:\s+(?:Video|Performance))?\s*[\)\]]',
+    re.IGNORECASE,
+)
+
+# Record-label credits in square brackets: "[Ultra Records]", "[Ultra Music]", "[Spinnin' Records]"
+LABEL_TAGS = re.compile(r"\s*\[(?:[\w'’&.!]+\s+){1,3}(?:Records|Recordings|Music)\]", re.IGNORECASE)
 
 # Visualizers become "(Visualizer Video)", the library's label for them:
 # "(Official Visual)", "(Visualizer)", "(Official Visualiser)", "(Visualization Video)"
@@ -125,8 +150,8 @@ COLLAB_JOINER_RE = re.compile(
 # Common "noise" parenthetical tags to strip
 NOISE_TAGS = re.compile(
     r'\s*[\(\[]\s*(?:'
-    rf'{OFFICIAL}\s+Audio'
-    r'|Audio'
+    rf'(?:{OFFICIAL}\s+)?(?:{QUALITY}\s+)?Audio(?:\s+{QUALITY})?'
+    rf'|{QUALITY}'
     r'|Karaoke\s+Version'
     r'|Karaoke\s+Songs?\s+With\s+Lyrics[^)\]]*'
     r'|Karaoke\s+Instrumental[^)\]]*'
@@ -209,6 +234,15 @@ def build_artist_set():
     return lookup
 
 
+def unslash_known_artists(text, artist_lookup):
+    """"AC⧸DC" -> "AC DC": a slash inside a library artist's name is part of the name,
+    not two mashed-up songs, so it must not become " + ". Filenames can't hold "/"."""
+    def fix(m):
+        word = m.group(0)
+        return word.replace('⧸', ' ') if normalize_for_matching(word.replace('⧸', '/')) in artist_lookup else word
+    return re.sub(r'[^\s⧸]+⧸[^\s⧸]+', fix, text)
+
+
 def replace_fullwidth(text):
     """Replace fullwidth Unicode chars with ASCII equivalents."""
     # "M/V" reaches us as "M⧸V": keep it one word, not "M + V"
@@ -237,7 +271,7 @@ def split_pipe_segments(name):
     " - " are left ("Valhalla Calling | Official Music Video | Ragal Ironbull"),
     they are joined with " - " and title_first is True: in that layout the
     artist or channel name comes last. A name with no tag segment is returned
-    unchanged.
+    unchanged. When the first segment is already "Artist - Title", only it is kept.
     """
     segments = [s.strip() for s in re.split(r'\s*\|\s*', name)]
     if len(segments) < 2:
@@ -253,6 +287,10 @@ def split_pipe_segments(name):
             tags.add('visualizer')
         elif seg and not PIPE_NOISE_SEGMENT.fullmatch(seg):
             kept.append(seg)
+    # "DARA - Bangaranga | Bulgaria | Grand Final | #Eurovision2026": once the first
+    # segment holds the artist and the title, the others are country, show, hashtags
+    if kept and kept[0] == segments[0] and DASH_SEP_RE.search(kept[0]):
+        return kept[0], tags, False
     if len(kept) == len(segments):
         return name, set(), False
     if len(kept) == 2 and not any(DASH_SEP_RE.search(s) for s in kept):
@@ -291,6 +329,10 @@ def try_exact_artist_match(text, artist_lookup):
     or the text as written when the library spells it several ways. Otherwise None."""
     norm = normalize_for_matching(text)
     if norm not in artist_lookup:
+        # "Queen and David Bowie" when the library credits "Queen & David Bowie"
+        amp = re.sub(r'\s+and\s+', ' & ', norm)
+        if amp != norm and artist_lookup.get(amp):
+            return artist_lookup[amp]
         return None
     return artist_lookup[norm] or text.strip()
 
@@ -353,6 +395,27 @@ def leads_with_artist(text, artist_lookup):
     return False
 
 
+def unshout(title):
+    """"L'AMOUR TOUJOURS" -> "L'Amour Toujours": an all-capitals title of two words or more.
+
+    Called only when the whole upload title is in capitals ("GIGI D'AGOSTINO -
+    L'AMOUR TOUJOURS ( OFFICIAL VIDEO )"): capitals in the title alone are often the
+    official styling ("Lil Nas X - STAR WALKIN'", "Måneskin - ZITTI E BUONI").
+    One word stays as written too: "TSUNAMI", "HUMBLE.".
+    """
+    letters = [c for c in title if c.isalpha()]
+    if len(title.split()) < 2 or not letters or any(c.islower() for c in letters):
+        return title
+
+    def word(w):
+        w = w.lower()
+        w = re.sub(r'[a-zà-ÿ]', lambda m: m.group(0).upper(), w, count=1)
+        # French elision: "l'amour" -> "L'Amour", but "don't" stays "Don't"
+        return re.sub(r"^(\W*[A-Za-zÀ-ÿ]['’])([a-zà-ÿ])", lambda m: m.group(1) + m.group(2).upper(), w)
+
+    return ' '.join(word(w) for w in title.split())
+
+
 def strip_at_handle(text):
     """Remove @Handle prefix (e.g., '@VIZEofficial  x ') before artist name."""
     return re.sub(r'^@\S+\s+(?:x\s+)?', '', text).strip()
@@ -362,7 +425,7 @@ def strip_at_handle(text):
 # Karaoke uses square brackets; Video/Lyrics Video use parentheses.
 # Also matches a trailing " (N)" duplicate-index suffix.
 OUR_OUTPUT_TAGS = re.compile(
-    r'(?:\s*\((?:Video|Lyrics Video|Visualizer Video)\)|\s*\[Karaoke\]|\s*\(\d+\))+$'
+    r'(?:\s*\((?:Video|Lyrics Video|Visualizer Video|Live Video)\)|\s*\[Karaoke\]|\s*\(\d+\))+$'
 )
 
 
@@ -386,7 +449,19 @@ def _has_raw_tags(stem):
         or CJK_BRACKETS_RE.search(cleaned)
         or any(_is_emoji(c) for c in cleaned)
         or _feat_in_title(cleaned)
+        or UPSCALE_TAGS.search(cleaned)
+        or LIVE_TAGS.search(cleaned)
+        or LABEL_TAGS.search(cleaned)
+        or '⧸' in cleaned
+        or '  ' in cleaned
+        or _feat_not_ft(cleaned)
     )
+
+
+def _feat_not_ft(stem):
+    """"feat.", "featuring" or a bare "ft" in the credit before the " - ": the library writes "ft."."""
+    credit = DASH_SEP_RE.split(stem, maxsplit=1)[0]
+    return bool(re.search(r'\s(?:feat\.?|featuring|ft)\s', credit, re.IGNORECASE))
 
 
 def _feat_in_title(stem):
@@ -420,19 +495,24 @@ def classify_and_parse(stem, artist_lookup):
     """Parse a YouTube filename stem into (artist, title, suffix, feat).
 
     suffix is one of: '[Karaoke]', '(Lyrics Video)', '(Visualizer Video)',
-    '(Video)', after any preserved tags.
+    '(Live Video)', '(Video)', after any preserved tags.
     """
-    name = strip_emoji(replace_fullwidth(stem))
+    name = strip_emoji(replace_fullwidth(unslash_known_artists(stem, artist_lookup)))
     name, pipe_tags, title_first = split_pipe_segments(name)
 
-    # Determine type (order matters: karaoke > lyrics > visualizer > video)
+    # Determine type (order matters: karaoke > lyrics > visualizer > live > video)
     is_karaoke = bool(KARAOKE_RE.search(name))
     is_lyrics = ('lyrics' in pipe_tags or bool(LYRICS_VIDEO_TAGS.search(name))
                  or bool(LYRICS_BARE_RE.search(name)))
     is_visualizer = 'visualizer' in pipe_tags or bool(VISUALIZER_TAGS.search(name))
+    is_live = bool(LIVE_TAGS.search(name))
     is_video = ('video' in pipe_tags or bool(VIDEO_TAGS.search(name))
-                or bool(TRAILING_VIDEO_RE.search(name)))
+                or bool(TRAILING_VIDEO_RE.search(name)) or bool(UPSCALE_TAGS.search(name)))
     name = VISUALIZER_TAGS.sub('', name)
+    name = LIVE_TAGS.sub('', name)
+    name = UPSCALE_TAGS.sub('', name)
+    name = LABEL_TAGS.sub('', name)
+    name = re.sub(rf'\s+{QUALITY}(?=\s+Video\s*[\)\]])', '', name, flags=re.IGNORECASE)
 
     # Strip video tags (both parenthesized and trailing)
     name = VIDEO_TAGS.sub('', name)
@@ -499,17 +579,17 @@ def classify_and_parse(stem, artist_lookup):
     # Strip trailing pipes, dashes, etc.
     name = re.sub(r'[\s|:,\-–—]+$', '', name).strip()
 
-    # Try splitting on dash separator
-    parts = DASH_SEP_RE.split(name, maxsplit=1)
+    # Split on the dash separators
+    all_parts = DASH_SEP_RE.split(name)
+    # "The Beatles - The Beatles - Let It Be": the channel repeated the artist
+    while (len(all_parts) > 2
+           and normalize_for_matching(all_parts[0]) == normalize_for_matching(all_parts[1])):
+        del all_parts[0]
 
     artist = None
     title = None
 
-    if len(parts) >= 2:
-        # Could have more than 2 parts if there are multiple " - " separators
-        # Re-split to get all parts
-        all_parts = DASH_SEP_RE.split(name)
-
+    if len(all_parts) >= 2:
         if len(all_parts) == 2:
             left, right = all_parts[0].strip(), all_parts[1].strip()
             artist, title = _resolve_artist_title(left, right, artist_lookup, title_first)
@@ -550,6 +630,8 @@ def classify_and_parse(stem, artist_lookup):
         title = MULTI_SPACE_RE.sub(' ', title).strip()
         # A title wrapped whole in quotes: BLACKPINK - 'Shut Down' -> Shut Down
         title = re.sub(r"""^['‘"](.+)['’"]$""", r'\1', title)
+        if not any(c.islower() for c in stem):
+            title = unshout(title)
 
     # Clean up artist
     if artist:
@@ -565,6 +647,8 @@ def classify_and_parse(stem, artist_lookup):
         suffix_parts.append('(Lyrics Video)')
     elif is_visualizer:
         suffix_parts.append('(Visualizer Video)')
+    elif is_live:
+        suffix_parts.append('(Live Video)')
     elif is_video:
         suffix_parts.append('(Video)')
 
@@ -689,12 +773,12 @@ def main():
                 idx += 1
             new_name = f"{new_stem} ({idx}).mp4"
 
-        if new_name == fname:
-            skipped.append(fname)
-            continue
-
         if artist is None:
+            # Listed for review even when the name stays: "Hey Jude (Remastered 2015)"
+            # from a "- Topic" channel has no artist to file it under
             unmatched.append((fname, new_name))
+        elif new_name == fname:
+            skipped.append(fname)
         else:
             renames.append((fname, new_name))
 
@@ -719,7 +803,7 @@ def main():
 
     # Apply
     if args.apply and (renames or unmatched):
-        all_renames = renames + unmatched
+        all_renames = renames + [(o, n) for o, n in unmatched if o != n]
         print(f"Renaming {len(all_renames)} file(s)...")
         errors = 0
         for old, new in all_renames:
