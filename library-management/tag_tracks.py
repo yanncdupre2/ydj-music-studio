@@ -36,74 +36,68 @@ def getch():
     return ch
 
 
+def _applescript_string(text):
+    return text.replace('\\', '\\\\').replace('"', '\\"')
+
+
 def update_track_metadata(track_id, year, genre, artist=None, name=None):
-    """Update year and/or genre in Apple Music via AppleScript. Returns True on success.
+    """Update year and/or genre of the track with this database ID. Returns True on success.
+
+    The track is found by its database ID only, never by artist + name: two copies of
+    a song can share both (an older purchase, an Apple Music copy, "Love to Go" next to
+    "Love To Go" since Music compares names without case), and a name lookup wrote to
+    whichever copy came first. When artist and name are given, the write is refused
+    unless that ID's track has exactly that artist and name (case included).
 
     Args:
-        track_id: Database ID (legacy, kept for compatibility but artist+name preferred)
+        track_id: Database ID of the track to write
         year: Year to set (or None to skip)
         genre: Genre to set (or None to skip)
-        artist: Artist name (optional, improves reliability)
-        name: Track name (optional, improves reliability)
+        artist: Expected artist (optional guard)
+        name: Expected track name (optional guard)
     """
     updates = []
     if year:
-        updates.append(f'set year of targetTrack to {year}')
+        updates.append(f'set year of targetTrack to {int(year)}')
     if genre:
-        # Escape double quotes in genre
-        genre_escaped = genre.replace('"', '\\"')
-        updates.append(f'set genre of targetTrack to "{genre_escaped}"')
+        updates.append(f'set genre of targetTrack to "{_applescript_string(genre)}"')
 
     if not updates:
         return True
 
     update_commands = '\n        '.join(updates)
-
-    # Try artist + name search first (more reliable), fallback to database ID
+    guard = ''
     if artist and name:
-        # Escape quotes in artist and name
-        artist_escaped = artist.replace('"', '\\"')
-        name_escaped = name.replace('"', '\\"')
+        guard = f'''
+        considering case
+            if (artist of targetTrack) is not "{_applescript_string(artist)}" or (name of targetTrack) is not "{_applescript_string(name)}" then
+                return "error: track {track_id} is " & (artist of targetTrack) & " - " & (name of targetTrack)
+            end if
+        end considering'''
 
-        script = f'''
-        tell application "Music"
-            try
-                set targetTrack to (first track of library playlist 1 whose artist is "{artist_escaped}" and name is "{name_escaped}")
-                {update_commands}
-                return "success"
-            on error errMsg
-                -- Fallback to database ID if artist+name search fails
-                try
-                    set targetTrack to (first track of library playlist 1 whose database ID is {track_id})
-                    {update_commands}
-                    return "success"
-                on error errMsg2
-                    return "error: " & errMsg2
-                end try
-            end try
-        end tell
-        '''
-    else:
-        # Legacy: database ID only
-        script = f'''
-        tell application "Music"
-            try
-                set targetTrack to (first track of library playlist 1 whose database ID is {track_id})
-                {update_commands}
-                return "success"
-            on error errMsg
-                return "error: " & errMsg
-            end try
-        end tell
-        '''
+    script = f'''
+    tell application "Music"
+        try
+            set targetTrack to (first track of library playlist 1 whose database ID is {int(track_id)})
+        on error errMsg
+            return "error: " & errMsg
+        end try{guard}
+        {update_commands}
+        return "success"
+    end tell
+    '''
 
     try:
         result = subprocess.run(
             ['osascript', '-e', script],
             capture_output=True, text=True, check=True
         )
-        return result.stdout.strip() == "success"
-    except subprocess.CalledProcessError:
+        out = result.stdout.strip()
+        if out != "success":
+            print(f"  {out}")
+        return out == "success"
+    except subprocess.CalledProcessError as e:
+        print(f"  error: {e.stderr.strip()}")
         return False
 
 
