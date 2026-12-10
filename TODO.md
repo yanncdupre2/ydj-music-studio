@@ -7,15 +7,13 @@ or edit tasks through the close request's `task_changes`, never by hand.
 
 ## Now
 
-- [ ] In Music: close the last DJ metadata gaps after the Mixed In Key pass: BPM for "3SEX" (subscription track, Get Info); a real key for Fatal Bazooka - MC Quebec City (comment says "All"); BPM for Wellerman [Kid 220 Mix] (Video), Belly Dancer (Exotic Car Video), Mylène Farmer - Live à Bercy La poupée qui fait non and Etienne Daho - Et si je m'en vais avant toi (fixed BPM); year 2009 and genre "EDM, House, Techno" on the new Stereo Love (Video) [library] <!-- gtd-task: 249ee500-37b9-40da-84ec-2630913db13f; outside-session: true -->
+- [ ] Download the missing DJ videos: Moon Ray - Comanchero (Video) (re-download; no Moon Ray track is left in the library) and Avril Lavigne - Sk8er Boi (Video) (iCloud purchase; not in MASTER LIST DJ VIDEO now, add it back); run both through Mixed In Key. Then remove the extra 'DJ ÖZGÜR - Comanchero' entry 2225F126A020E1CC (media kind song, left by the 2026-11-11 Moon Ray relink) with Keep File: it shares the real DJ ÖZGÜR file [library] <!-- gtd-task: 00239d2a-640f-4c12-af24-7bdd03c0bebd; next-action: true -->
 
 ## Next
 
-- [ ] Download the missing DJ tracks: Moon Ray - Comanchero (Video) (re-download), Avril Lavigne - Sk8er Boi (Video) (iCloud purchase), and the cloud-only Bronski Beat - Hit That Perfect Beat (12 Inch Version) and Lost Frequencies, Zonderling & Kelvin Jones - Love To Go (Extended Mix); run the last three through Mixed In Key. Then remove the extra 'DJ ÖZGÜR - Comanchero' entry in MASTER LIST DJ VIDEO (kind Music, left by relinking Moon Ray) with Keep File: it shares the real DJ ÖZGÜR file [library] <!-- gtd-task: 00239d2a-640f-4c12-af24-7bdd03c0bebd -->
-
-- [ ] Add a repeatable DJ coverage audit to the repo: iTunesLibrary dump counting missing year, genre, BPM and mixer-readable key, leaving out "Mixed in Keys Exlusions" [library] <!-- gtd-task: 5f2677b5-d730-4933-b8c5-b816f534d96d -->
-
 - [ ] Run library-management/compilation_check on "100 most streamed edm songs.mp4": add its layout (rank top left; artist above "TITLE (YEAR)" bottom left), then pick what to download [library] <!-- gtd-task: 4ad17b43-d171-4973-aeb1-c37e6ab8235b -->
+
+- [ ] Check We Are the World 25's start and end keys on the keyboard (sources: starts in E, ends in F) and write the comment start first, likely '12B/7B - Energy 5' [library] <!-- gtd-task: c5eac2b7-4ce6-4e4d-ae30-2169250a0f27 -->
 
 ## Later
 
@@ -31,7 +29,9 @@ or edit tasks through the close request's `task_changes`, never by hand.
 
 - [ ] GUI build.sh: move the old app bundle to the Trash instead of rm -rf, and make the install step work when /Applications already has the app [karaoke] <!-- gtd-task: bdc59d55-06ca-4459-b8f4-6454b5962731 -->
 
-- [ ] Rewrite downloads/README.md and downloads/CLAUDE.md for the current flow (yt-dlp mp4 config, /ydj-dl, rename_youtube.py, still pictures to .m4a); both still describe the old MKV/Opus pipeline. Check mixer/CLAUDE.md against mixer/README.md at the same time [downloads] <!-- gtd-task: 66a79287-67dd-4c24-a14c-2000003dccb2 -->
+- [ ] Make the mixer use a track's start key into it and end key out of it when Comments hold 'Start/End' ('12B/7B - Energy 5'): parse both in camelot.py, pass start and end key ids to the Rust engine (edge_cost takes one key_ids array) and the Python fallback, and drop or recheck the ascending-BPM flip (mixer.py:845-853 assumes reversing costs nothing). Then have coverage_audit list two-key comments for review, since Mixed In Key's own pairs are not start/end [mixer] <!-- gtd-task: 534679db-7034-47ac-8256-c58e0232bf62 -->
+
+- [ ] Rewrite library-management/CLAUDE.md: it still describes the XML-export data flow and a planned isolated test library (rejected in PLANNING), and omits coverage_audit, the taggers' database-ID writes and Mixed In Key [library] <!-- gtd-task: 5d01a308-5cf7-4de4-92fe-55ef3662e0cc -->
 
 ## Done
 

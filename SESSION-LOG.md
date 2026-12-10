@@ -2,35 +2,33 @@
 
 ## Recent Sessions
 
-### 2026-12-09 — Session close
+### 2026-12-10 — Session close
 
-<!-- gtd-session: b26b90bf-e98e-4e2b-b5e6-d3ae97c6473a -->
+<!-- gtd-session: 31b8ff2a-ea89-42eb-a242-cd4e193a330b -->
 
 **Outcomes:**
-- Two /ydj-dl batches (2026-12-05; 2026-12-08: 51 of 53, 2 blocked by Sony claims) renamed and imported. rename_youtube.py now parses their title layouts (ea9af1d, 274faab, 2cad3a3); old vs new on 2,257 library titles and 2,349 library "Artist - Name" strings: every changed decision is a fix.
-- /ydj-dl records each download's artist and channel; the rename step adds "(Video)" to moving pictures and turns still-picture uploads into .m4a without re-encoding (be2be2a).
-- tag_tracks/resolve_tagger now write by the verified database ID (1734c56). Same-name twins had taken 2 of 69 writes in this session's /fill-missing-genres-years run (Stairway To Heaven, Lush Life), the same cause as the Love To Go / Stronger miss; both corrected and the overwritten Mothership Stairway restored. Run: 70 tracks, 69 written, library backed up first.
-- New library-management/compilation_check/: OCR of a "Top 100" compilation video, matched against the library to a CSV. First run, 200 songs: EDM 62/100 owned as video, popular 49/100; the one missed match (Guru Josh / Guru Josh Project) is fixed in the repo version.
-- 96 Mixed In Key tracks added to "MASTER LIST Key and Energy Set (ALL)" with right-click Add to Playlist: 9,416 -> 9,512 entries, no repeats. The repeated-entries bug is triggered by dragging several tracks (PROJECT-LOCAL-CONTEXT).
-- DJ coverage after the Mixed In Key pass (2026-12-09): 8,680 DJ tracks, 5 without BPM, 1 without a mixer-readable key, down from 44 gaps.
-- Mixer README rewritten to the current mixer (b5f92ec). PLANNING "Track identification", PROJECT-LOCAL-CONTEXT and README updated for this session's changes.
+- downloads/README.md and CLAUDE.md now describe the current flow (yt-dlp config, /ydj-dl, rename_youtube.py, still pictures to .m4a); the 5 MKV/Opus shell scripts were retired for one-off ffmpeg recipes; mixer/CLAUDE.md rewritten around the shipped Rust engine; README, PROJECT-LOCAL-CONTEXT and PLANNING no longer describe MKV/Opus conversion (e196d41).
+- New library-management/coverage_audit.py (+ coverage_audit.swift): DJ coverage of year, genre, taxonomy, BPM and mixer-readable key in ~6 s, using the mixer's own key rule (24d47ea). Its first run found 10 BPM/key gaps, not the 6 counted earlier: 4 tracks carried Mixed In Key's two-key comment, which the mixer skips.
+- The owner closed the gaps with Mixed In Key and by hand: 10 -> 1. Audit 2026-12-10, 8,679 DJ tracks: 0 missing year, genre or BPM; 1 unreadable key (We Are the World 25, a start/end pair). Keys for Girlfriend (10B), Sex and Candy (10A) and Higher Love (8A) were chosen from Hooktheory and Karaoke Version.
+- Two .m4v DJ videos Mixed In Key would not open (Wellerman Pirates, Belly Dancer Exotic Car) were remuxed to .mp4 with audio and video bit-identical, tags set to the library's name and artist, and relinked by the owner; same tracks, playlists and metadata. The subscription 3SEX in MASTER LIST DJ AUDIO was replaced by the Matched copy.
+- PROJECT-LOCAL-CONTEXT records how to replace a track's file (remux, tag trap, relink by hand); PLANNING carries the 2026-12-10 numbers and marks Open Question 1 moot for the DJ library.
 
 **Decisions:**
-- Library writes find a track by database ID only, guarded by its exact artist and name; never by an artist + name lookup (PLANNING, Track identification).
-- A slash inside a library artist's name becomes a space in filenames ("AC/DC" -> "AC DC"); " + " stays reserved for mashups (owner, 2026-12-08).
-- Filename labels: "(LIVE)" becomes "(Live Video)" and visualizers "(Visualizer Video)" (owner, 2026-12-05).
-- Still-picture YouTube uploads are kept as .m4a audio, not imported as videos.
+- Two keys in Comments mean start key / end key, start first ("12B/7B - Energy 5"); a track that starts and ends in the same key carries one key even when a breakdown moves elsewhere. Mixed In Key's own two-key output is checked by hand (owner; PLANNING, aadc30c).
+- The MKV/Opus conversion scripts are retired: the yt-dlp config only produces H.264/AAC .mp4 (owner).
 
 **Completed tasks:**
-- Investigate why tag_tracks/resolve_tagger left two MPEG-4 videos unwritten (Love To Go, Stronger) before further bulk writes [library]
-- In Music, by hand: delete the tracks in playlist "Cloud duplicates to delete" (Option-Delete) and then the playlist; delete the 3 "YDJ restore test" playlists; set artist "Mylène Farmer" on subscription track "XXL (Blue Stahli Remix)" [library]
-- Limit "Genre or Year Blank" (or /fill-missing-genres-years) to the DJ playlists; it now also holds the 1,449 out-of-scope Lefaou imports [library]
+- In Music: close the last DJ metadata gaps after the Mixed In Key pass: BPM for "3SEX" (subscription track, Get Info); a real key for Fatal Bazooka - MC Quebec City (comment says "All"); BPM for Wellerman [Kid 220 Mix] (Video), Belly Dancer (Exotic Car Video), Mylène Farmer - Live à Bercy La poupée qui fait non and Etienne Daho - Et si je m'en vais avant toi (fixed BPM); year 2009 and genre "EDM, House, Techno" on the new Stereo Love (Video) [library]
+- Add a repeatable DJ coverage audit to the repo: iTunesLibrary dump counting missing year, genre, BPM and mixer-readable key, leaving out "Mixed in Keys Exlusions" [library]
+- Rewrite downloads/README.md and downloads/CLAUDE.md for the current flow (yt-dlp mp4 config, /ydj-dl, rename_youtube.py, still pictures to .m4a); both still describe the old MKV/Opus pipeline. Check mixer/CLAUDE.md against mixer/README.md at the same time [downloads]
 
 **Unresolved:**
-- Pink Floyd "Another Brick In The Wall (Parts 1, 2 & 3)" and Queen "Don't Stop Me Now" were blocked; other uploads download today (Pink Floyd OtYmTHwRKO8 or AcTTWHJGx-k, Queen HdiILZVAk5A). The owner is choosing a source.
-- The still-picture threshold (0.02) rests on 2 stills and 100 library videos; watch the next dry runs for a slow animated cover or a mostly static lyric video judged wrong.
-- compilation_check needs a new layout function for each video's overlay positions.
+- Music re-reads a relinked file's tags; setting a file track's location by script is writable per the dictionary but untested.
+- Higher Love has a second, identical copy (359567992BEBADAC, same album and length) outside the DJ playlists; not reviewed as a duplicate.
+- The Matched 3SEX's artist reads "Indochine ft.Christine and the Queens" (no space): a candidate for artist_spellings.py.
+- Library BPMs are half-time for Girlfriend (82) and Sex and Candy (81) and double-time for We Are the World 25 (150); this matters only if they enter a mix.
 
 **Possible next-session objectives:**
-- Run compilation_check on "100 most streamed edm songs.mp4" and queue the missing tracks in "ydj dl" (recommended)
-- Build the repeatable DJ coverage audit (year, genre, BPM, mixer key), reusing this session's iTunesLibrary count
+- Download Moon Ray - Comanchero (Video) through /ydj-dl and Sk8er Boi from iCloud, then remove the extra DJ ÖZGÜR entry (Now) (recommended)
+- Make the mixer read start/end key pairs
+- Rewrite library-management/CLAUDE.md

@@ -91,12 +91,12 @@ A canonical 31-genre compound taxonomy, 4-source consensus genre/year tagging,
 and interactive inconsistency resolution. Live AppleScript reads and writes for
 year and genre, in production use.
 BPM and Camelot key come from Mixed In Key (see Architecture Decisions).
-**Open (measured 2026-12-09 with `library-management/coverage_audit.py`):**
-after the Mixed In Key pass, 10 of 8,669 eligible DJ tracks still lack BPM or
-a key the mixer can read (11 more sit in "Mixed in Keys Exlusions" on purpose):
-5 without BPM, 1 with the comment `All`, and 4 with Mixed In Key's two-key form
-(`10B/10A`), which the mixer cannot read. Down from 44 on 2026-11-24. The audit
-is the re-measure after each import.
+**Open (measured 2026-12-10 with `library-management/coverage_audit.py`):**
+1 of 8,668 eligible DJ tracks lacks a key the mixer can read: We Are the World
+25 carries a start/end key pair (`7B/12B`), which the mixer reads only once the
+[mixer] start/end-key task is done. Every other eligible DJ track has BPM and a
+readable key (11 more sit in "Mixed in Keys Exlusions" on purpose), down from
+44 gaps on 2026-11-24. The audit is the re-measure after each import.
 
 ### Mixer — playlist optimization
 Harmonic mixing and BPM continuity solved as a track-ordering optimization over
@@ -297,7 +297,7 @@ and keeps agent context scoped to the area being worked on.
 ## Standing Conditions
 
 - **Mixer:** optimizes directly from an Apple Music playlist chosen per run (not a hardcoded name) and writes the result back as a new playlist; exact optimum for n ≤ 20. *Partially met: write-back and exact n ≤ 20 ship; the input playlist name is still the literal "Mixer input" at `mixer/mixer.py:221`. Carried by a [mixer] task.*
-- **Library:** <5% of the DJ library missing year/genre; BPM and Camelot key populated for mixer-eligible tracks; consistent compound-genre taxonomy. *Measured 2026-12-09 with `library-management/coverage_audit.py` over the 8,680 DJ tracks. Year/genre and taxonomy **met**: 1 track missing year and genre (0.01%), the new Stereo Love (Video); 30 genre strings in use, 2 of them off-taxonomy — `Special` (2 tracks, deliberately retained) and `Alternative` (1 track, blocked; see Open Questions). BPM/key **not met**: leaving out the 11 deliberate exclusions, 10 tracks need fixing — 5 without BPM, 5 without a key the mixer can read (first word of Comments a valid Camelot key: 4 carry Mixed In Key's two-key form such as `10B/10A`, 1 reads `All`). Down from 44 on 2026-11-24 after a Mixed In Key pass; carried by a [library] task.*
+- **Library:** <5% of the DJ library missing year/genre; BPM and Camelot key populated for mixer-eligible tracks; consistent compound-genre taxonomy. *Measured 2026-12-10 with `library-management/coverage_audit.py` over the 8,679 DJ tracks. Year/genre and taxonomy **met**: 0 missing year, 0 missing genre; 29 genre strings in use, 1 of them off-taxonomy — `Special` (2 tracks, deliberately retained). BPM/key **not met by 1 track**: leaving out the 11 deliberate exclusions, every track has BPM, and all but We Are the World 25 have a key the mixer can read (first word of Comments a valid Camelot key). That track carries a start/end pair (`7B/12B`, see Architecture Decisions); carried by the [mixer] start/end-key task. Down from 44 gaps on 2026-11-24.*
 - **Downloads:** files land in Apple-compatible formats with consistent `Artist - Title (type)` names. *Satisfied and stable since 2026-04-28. Qualitative, with no automated check.*
 - **Karaoke:** overlays render predictably for FCP `screen`/`add` blending across the channels in use. *Satisfied and stable since 2026-05-09. Qualitative, validated by eye per channel.*
 - **Infra:** no data-loss incidents from library writes; backup/restore documented and tested; **no script, command or skill in this program deletes a library track**. *No incidents to date, and the no-deletion property holds as of 2026-09-19. Backup/restore **met 2026-11-21**: `common/library_backup.py`, restore tested end to end through Music's Choose Library switch; a bulk write takes a fresh backup first. The no-deletion condition is what makes `--dry-run` sufficient in place of an isolated test library — if it is ever broken, that decision must be revisited.*
@@ -368,6 +368,10 @@ and keeps agent context scoped to the area being worked on.
    not survive a library re-sync. Decide whether subscription tracks are in
    scope for tagging at all; if they are, the write path needs a
    playlist-scoped lookup, which no current code has.
+   *No longer affects the DJ library (2026-12-09): the owner replaced the
+   subscription copy in `MASTER LIST DJ AUDIO` with the Matched copy, which is
+   a local file with genre, BPM and key. The question stays open for any
+   subscription track added to the DJ playlists later.*
 
    *Resolved 2026-09-19 — the "smaller genres will be reclassified later"
    commitment that used to sit here. Measurement showed it was not a 44-track

@@ -9,7 +9,7 @@ paths, and integrations.
 
 ## Status by Area
 - **Mixer:** Rust SA + Held-Karp engine shipped (throughput measured 60x once, 2026-02-17, on a 17-track playlist (0.2 → 12.0 attempts/s) — a single benchmark, not a general guarantee; exact for n ≤ 20); live "Mixer input" reading, timestamped Markdown mix report, and opt-in `--export` write-back to a new Apple Music playlist (shipped 2026-06-27). **Open:** the input playlist name is still a string literal at `mixer/mixer.py:221` (`load_playlist_from_app("Mixer input")`) — track lists are no longer hardcoded, but the playlist name is.
-- **Library:** 4-source genre/year tagging, inconsistency resolver, and live AppleScript year+genre writes in production. Measured 2026-11-24 (iTunesLibrary dump, 8,622 DJ tracks): 0 missing year or genre; 43 lack BPM, 49 lack a key the mixer can read (53 tracks; 9 are deliberate exclusions in playlist "Mixed in Keys Exlusions", leaving 44: 34 never run through Mixed In Key, 4 with dual keys like `10B/10A`); 30 genre strings in use, 2 off-taxonomy. BPM and key come from Mixed In Key, not from this repo. After the Mixed In Key pass, re-measured 2026-12-09 with `library-management/coverage_audit.py` (8,680 DJ tracks, 11 in "Mixed in Keys Exlusions"): 5 lack BPM and 5 have no mixer-readable key (4 two-key comments such as `10B/10A`, 1 `All`); 1 new track (Stereo Love (Video)) lacks year and genre. Artist spelling cleanup (`artist_spellings.py`) first run 2026-11-21: 81 artists, 714 tracks changed, 89 files moved; Björk switched to "Björk" 2026-11-22. 23 tracks refused with "File permission error (-54)" are cloud-only duplicates of local files that were fixed. The 151 cloud-only duplicates of downloaded tracks (those 23 included) were deleted by hand by 2026-12-08, after their playlist memberships and stars were carried to the downloaded copies (see `library-management/README.md`); the subscription track "XXL (Blue Stahli Remix)" now reads "Mylène Farmer". **Open:** 247 tracks have no artist at all.
+- **Library:** 4-source genre/year tagging, inconsistency resolver, and live AppleScript year+genre writes in production. Measured 2026-11-24 (iTunesLibrary dump, 8,622 DJ tracks): 0 missing year or genre; 43 lack BPM, 49 lack a key the mixer can read (53 tracks; 9 are deliberate exclusions in playlist "Mixed in Keys Exlusions", leaving 44: 34 never run through Mixed In Key, 4 with dual keys like `10B/10A`); 30 genre strings in use, 2 off-taxonomy. BPM and key come from Mixed In Key, not from this repo. Re-measured 2026-12-10 with `library-management/coverage_audit.py` (8,679 DJ tracks, 11 in "Mixed in Keys Exlusions"): 0 missing year, genre or BPM; 1 track without a mixer-readable key, We Are the World 25, whose start/end pair `7B/12B` waits on the [mixer] start/end-key task. Artist spelling cleanup (`artist_spellings.py`) first run 2026-11-21: 81 artists, 714 tracks changed, 89 files moved; Björk switched to "Björk" 2026-11-22. 23 tracks refused with "File permission error (-54)" are cloud-only duplicates of local files that were fixed. The 151 cloud-only duplicates of downloaded tracks (those 23 included) were deleted by hand by 2026-12-08, after their playlist memberships and stars were carried to the downloaded copies (see `library-management/README.md`); the subscription track "XXL (Blue Stahli Remix)" now reads "Mylène Farmer". **Open:** 247 tracks have no artist at all.
 - **Downloads:** complete — `/ydj-dl` + `rename_youtube.py`; the yt-dlp config yields H.264/AAC `.mp4`, so no conversion step. The MKV/Opus shell scripts were retired 2026-12-09 (Git history; one-off ffmpeg recipes in `downloads/README.md`).
 - **Karaoke:** `karaoke-process` script + SwiftUI GUI mature and in use.
 - **Pillarbox:** `scan.py` / `widen.py` / `apply.py` shipped 2026-11-10. First pass converted 231 videos in place (95 near-16:9 `letterbox-in-4x3` cropped, 13 `pillarbox-5x4` shape-corrected and filled, 123 `pillarbox-4x3` cropped to 4:3); backups checked and discarded. Not yet treated: 103 `letterbox-in-4x3` not near 16:9, 82 `pillarbox-other`, 21 `soft-sides` (about half false positives), and the 4:3 `native-narrow` files.
@@ -281,6 +281,27 @@ mixer-readable key over the two DJ playlists, by the mixer's own key rule, with
 venv/bin/python3 library-management/coverage_audit.py            # counts + every gap
 venv/bin/python3 library-management/coverage_audit.py --summary  # counts only
 ```
+
+**Replacing a track's file** (learned 2026-12-09 on two `.m4v` DJ videos that
+Mixed In Key would not open):
+- A `.m4v` from Apple's tools is an MP4 holding H.264 + AAC. Remux it with no
+  transcoding: `ffmpeg -i in.m4v -map 0 -c copy -map_metadata 0 -movflags
+  +faststart out.mp4`, and confirm each stream with
+  `ffmpeg -i FILE -map 0:a:0 -c copy -f md5 -` (same for `0:v:0`) on both files.
+- **Music re-reads the new file's tags when a track is relinked** and replaces
+  the track's name and artist with them; "Keep Music Media folder organized"
+  then moves the file to match. Before relinking, make the file's title and
+  artist match the library (`-metadata title=… -metadata artist=…` on the
+  remux). A `;` in ffprobe's title or artist means the file holds duplicate
+  tag atoms: both custom `.m4v` videos (2025) carried the title 3 times and a
+  "Florence & Yann Dupre" author credit twice. The 2026-11-11 Moon Ray
+  relink took on the DJ ÖZGÜR file's name the same way.
+- **Relinking by hand:** Music follows a file moved on the same disk, so moving
+  the old file away does not break the link. Delete it, play the track, choose
+  Locate and pick the new file. The track keeps its persistent ID, playlists
+  and other metadata. VirtualDJ loses the cue points of a moved file (accepted;
+  see PLANNING). A script could set `location` of a `file track` instead (the
+  dictionary marks it writable), but that is untested here.
 
 **Importing files** (learned on the 2026-11-11 Lefaou import, 1,449 MP3s):
 - `add {files…} to user playlist "…"` is unreliable in batches: it can return
