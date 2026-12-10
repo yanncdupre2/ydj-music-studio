@@ -91,13 +91,12 @@ A canonical 31-genre compound taxonomy, 4-source consensus genre/year tagging,
 and interactive inconsistency resolution. Live AppleScript reads and writes for
 year and genre, in production use.
 BPM and Camelot key come from Mixed In Key (see Architecture Decisions).
-**Open (measured 2026-11-24):** 43 DJ tracks lack BPM and 49 lack a key the
-mixer can read, 53 tracks in all. 9 of them are in the playlist "Mixed in Keys
-Exlusions" on purpose (DJ mixes, medleys, full concerts), leaving 44 to fix:
-34 never run through Mixed In Key, 26 arrived in October 2026 or later. 40 of
-the 44 are in the playlist "Needs Mixed In Key (2026-11-24)"; the other 4
-have no local file or are a DRM subscription track. The fix is an MIK pass
-over new arrivals, not new tooling.
+**Open (measured 2026-12-09 with `library-management/coverage_audit.py`):**
+after the Mixed In Key pass, 10 of 8,669 eligible DJ tracks still lack BPM or
+a key the mixer can read (11 more sit in "Mixed in Keys Exlusions" on purpose):
+5 without BPM, 1 with the comment `All`, and 4 with Mixed In Key's two-key form
+(`10B/10A`), which the mixer cannot read. Down from 44 on 2026-11-24. The audit
+is the re-measure after each import.
 
 ### Mixer — playlist optimization
 Harmonic mixing and BPM continuity solved as a track-ordering optimization over
@@ -287,7 +286,7 @@ and keeps agent context scoped to the area being worked on.
 ## Standing Conditions
 
 - **Mixer:** optimizes directly from an Apple Music playlist chosen per run (not a hardcoded name) and writes the result back as a new playlist; exact optimum for n ≤ 20. *Partially met: write-back and exact n ≤ 20 ship; the input playlist name is still the literal "Mixer input" at `mixer/mixer.py:221`. Carried by a [mixer] task.*
-- **Library:** <5% of the DJ library missing year/genre; BPM and Camelot key populated for mixer-eligible tracks; consistent compound-genre taxonomy. *Year/genre and taxonomy **met as of 2026-11-24**: across the 8,622 DJ tracks, **0 missing year, 0 missing genre (0.00%)**; 30 genre strings in use, 2 of them off-taxonomy — `Special` (2 tracks, deliberately retained) and `Alternative` (1 track, blocked; see Open Questions). BPM/key **not met**: BPM is absent on 43 tracks (0.50%) and 49 (0.57%) have no key the mixer can read (first word of Comments a valid Camelot key; 45 by the older anywhere-in-Comments pattern). Leaving out the 9 deliberate exclusions, 44 tracks need fixing (38 without BPM, 40 without a readable key), up from 15 and 17 on 2026-09-19 because recent arrivals skipped Mixed In Key; carried by a [library] task.*
+- **Library:** <5% of the DJ library missing year/genre; BPM and Camelot key populated for mixer-eligible tracks; consistent compound-genre taxonomy. *Measured 2026-12-09 with `library-management/coverage_audit.py` over the 8,680 DJ tracks. Year/genre and taxonomy **met**: 1 track missing year and genre (0.01%), the new Stereo Love (Video); 30 genre strings in use, 2 of them off-taxonomy — `Special` (2 tracks, deliberately retained) and `Alternative` (1 track, blocked; see Open Questions). BPM/key **not met**: leaving out the 11 deliberate exclusions, 10 tracks need fixing — 5 without BPM, 5 without a key the mixer can read (first word of Comments a valid Camelot key: 4 carry Mixed In Key's two-key form such as `10B/10A`, 1 reads `All`). Down from 44 on 2026-11-24 after a Mixed In Key pass; carried by a [library] task.*
 - **Downloads:** files land in Apple-compatible formats with consistent `Artist - Title (type)` names. *Satisfied and stable since 2026-04-28. Qualitative, with no automated check.*
 - **Karaoke:** overlays render predictably for FCP `screen`/`add` blending across the channels in use. *Satisfied and stable since 2026-05-09. Qualitative, validated by eye per channel.*
 - **Infra:** no data-loss incidents from library writes; backup/restore documented and tested; **no script, command or skill in this program deletes a library track**. *No incidents to date, and the no-deletion property holds as of 2026-09-19. Backup/restore **met 2026-11-21**: `common/library_backup.py`, restore tested end to end through Music's Choose Library switch; a bulk write takes a fresh backup first. The no-deletion condition is what makes `--dry-run` sufficient in place of an isolated test library — if it is ever broken, that decision must be revisited.*
@@ -331,7 +330,8 @@ and keeps agent context scoped to the area being worked on.
    writes BPM or Comments, by decision (2026-11-24), so a track that skips
    Mixed In Key stays out of the mixer. This happened to 44 DJ tracks before
    the 2026-11-24 audit. Re-measuring BPM/key coverage at session start or
-   after an import catches it.
+   after an import catches it: `library-management/coverage_audit.py` (since
+   2026-12-09, about 6 seconds, read-only).
 
 ### Dependencies
 - **Apple Music** — macOS-specific; the program is tied to the Apple ecosystem

@@ -7,9 +7,37 @@ Tools for organizing, tagging, and cleaning up Apple Music library metadata.
 - **`cleanup.py`** - Interactive discrepancy detection and resolution for duplicate/similar tracks
 - **`rename_files.py`** - Rename audio files based on metadata tags
 - **`artist_spellings.py`** - Make each artist's name consistent (Artist + Album Artist)
+- **`coverage_audit.py`** - Count the DJ tracks missing year, genre, BPM or a mixer-readable key (read-only)
 - **`tag_updater.py`** - *(Future)* Batch metadata updates
 
 ## Features
+
+### DJ Coverage Audit (`coverage_audit.py`)
+
+Measures the Library Standing Condition over the unique tracks of `MASTER LIST DJ
+AUDIO` and `MASTER LIST DJ VIDEO`. Run it after an import or a Mixed In Key pass.
+
+```bash
+venv/bin/python3 library-management/coverage_audit.py            # counts + every track with a gap
+venv/bin/python3 library-management/coverage_audit.py --summary  # counts only
+```
+
+- **Year / genre:** missing year, missing genre, and genres outside
+  `common/genres.json`. The condition is under 5% of DJ tracks missing year or genre.
+- **BPM / key:** missing BPM, and no key the mixer can read. The key rule is the
+  mixer's own (`mixer/camelot.py`): the first word of Comments, leading zeros
+  stripped, must be one of the 24 Camelot keys. `07A - Energy 7` reads as `7A`.
+  Mixed In Key's two-key form (`10B/10A - Energy 8`) and `All` do not read, and
+  the mixer skips those tracks.
+- **Exclusions:** tracks in "Mixed in Keys Exlusions" (DJ mixes, medleys, full
+  concerts) are left out of the BPM/key counts but still checked for year and genre.
+- Each listed track shows audio or video, its date added, and what explains a gap:
+  no local file, DRM, or the unreadable comment.
+
+It reads the library database through the iTunesLibrary framework
+(`coverage_audit.swift`), in about 6 seconds, and changes nothing. A track listed
+several times in a playlist (Music's repeated-entries bug) counts once. A playlist
+name that matches no playlist, or more than one, stops the run.
 
 ### Artist Spelling Cleanup (`artist_spellings.py`)
 
