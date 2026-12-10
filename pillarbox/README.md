@@ -22,6 +22,10 @@ venv/bin/python pillarbox/scan.py FILE [FILE ...]  # specific files
 open pillarbox/data/report.html
 ```
 
+Scanning specific files rewrites `report.csv` and `report.html` with only
+those files, replacing the playlist report. Run the plain playlist scan
+afterwards to restore it (cached, under a minute).
+
 How it works: the playlist's file paths come from the library database via
 `common/playlist_paths.swift` (iTunesLibrary framework: ~9 s for 2,400
 tracks, against ~7 min asking Music.app over AppleScript). Each video then

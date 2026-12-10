@@ -26,7 +26,16 @@ Usage:
     venv/bin/python delogo/delogo.py VIDEO --detect-only   # report + preview image only
     venv/bin/python delogo/delogo.py VIDEO --skip 2        # leave overlay 2 alone
     venv/bin/python delogo/delogo.py VIDEO --include 3     # also remove static-scene overlay 3
+    venv/bin/python delogo/delogo.py VIDEO --span 4=20-38.5          # overlay 4 on screen exactly 20-38.5 s
+    venv/bin/python delogo/delogo.py VIDEO --box 111:49:1074:624     # also erase this box, whole video
+    venv/bin/python delogo/delogo.py VIDEO --box 300:80:40:600@1:05-1:12   # ...or only from 1:05 to 1:12
     venv/bin/python delogo/delogo.py VIDEO -o ~/Desktop
+
+--span replaces a detected overlay's on-screen times (no padding is added), for a
+fade-in or fade-out the tracker caught late. --box adds a hand-drawn rectangle
+(W:H:X:Y in source pixels, as in pillarbox's report) for an overlay detection
+cannot reach, such as one sitting on the edge of a black bar; it is filled with
+ffmpeg's delogo, interpolated from the rectangle's four edges.
 
 Once the [delogo].mp4 is watched, `pillarbox/apply.py --delogo VIDEO` swaps it in
 place of the library file, keeping a -backup (render without -o so it finds it).
@@ -360,6 +369,9 @@ def clock(t):
 
 
 def padded(o):
+    """Detected spans get PAD each side for fades; spans given by hand (--span, --box) are exact."""
+    if o.get("exact"):
+        return list(o["spans"])
     return [(max(a - PAD, 0), b + PAD) for a, b in o["spans"]]
 
 
@@ -371,16 +383,25 @@ def write_pgm(path, mask):
 
 
 def removelogo_graph(overlays, workdir, at=None):
-    """removelogo per overlay, enabled while it is on screen (or only those on screen at `at`)."""
+    """One filter per overlay, enabled while it is on screen (or only those on screen at `at`).
+    Detected overlays use removelogo with their shaped mask. A --box uses ffmpeg's delogo,
+    which interpolates across the rectangle from all four of its edges: it continues a smooth
+    gradient (a vignette fading into a bar) where removelogo's nearest-pixel fill leaves a
+    visible shape (measured on Comanchero's corner logo, 2026-12-10)."""
     parts = []
     for k, o in enumerate(overlays, 1):
-        mask_path = Path(workdir) / f"mask{k}.pgm"
-        write_pgm(mask_path, o["mask"])
+        if "rect" in o:
+            x, y, w, h = o["rect"]
+            filt = f"delogo=x={x}:y={y}:w={w}:h={h}"
+        else:
+            mask_path = Path(workdir) / f"mask{k}.pgm"
+            write_pgm(mask_path, o["mask"])
+            filt = f"removelogo=f={mask_path}"
         if at is None:
             expr = "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in padded(o))
-            parts.append(f"removelogo=f={mask_path}:enable='{expr}'")
+            parts.append(f"{filt}:enable='{expr}'")
         elif any(a <= at <= b for a, b in padded(o)):
-            parts.append(f"removelogo=f={mask_path}")
+            parts.append(filt)
     return ",".join(parts)
 
 
@@ -403,7 +424,7 @@ def preview(src, info, overlays, workdir, out_png):
         before = grab(src, t, w, h).copy()
         tint = np.zeros((h, w), bool)
         for p in overlays:
-            if any(x - PAD <= t <= y + PAD for x, y in p["spans"]):
+            if any(x <= t <= y for x, y in padded(p)):
                 tint |= p["mask"]
         before[tint] = (before[tint] // 2 + np.array([127, 0, 0], np.uint8))
         rows.append(np.hstack([before, grab(src, t, w, h, removelogo_graph(overlays, workdir, at=t))]))
@@ -421,12 +442,55 @@ def parse_numbers(text):
     return {int(v) for v in text.split(",")} if text else set()
 
 
+def parse_time(text):
+    """Seconds from "75", "75.5" or "1:15.5"."""
+    minutes, _, seconds = text.strip().rpartition(":")
+    return (int(minutes) * 60 if minutes else 0) + float(seconds)
+
+
+def parse_range(text):
+    """(start, end) in seconds from "20-38.5" or "0:20-0:38.5"."""
+    a, sep, b = text.partition("-")
+    if not sep:
+        raise ValueError(f"expected START-END, got {text!r}")
+    start, end = parse_time(a), parse_time(b)
+    if end <= start:
+        raise ValueError(f"end before start in {text!r}")
+    return start, end
+
+
+def parse_span(text):
+    """(overlay number, (start, end)) from "4=20-38.5"."""
+    k, sep, rng = text.partition("=")
+    if not sep:
+        raise ValueError(f"expected N=START-END, got {text!r}")
+    return int(k), parse_range(rng)
+
+
+def box_overlay(text, info):
+    """A hand-drawn overlay from "W:H:X:Y" (whole video) or "W:H:X:Y@START-END"."""
+    geometry, _, rng = text.partition("@")
+    bw, bh, bx, by = (int(v) for v in geometry.split(":"))
+    w, h = info["width"], info["height"]
+    # ffmpeg's delogo interpolates from the pixels just outside the rectangle: keep 1 px clear
+    if bw <= 0 or bh <= 0 or bx < 1 or by < 1 or bx + bw > w - 1 or by + bh > h - 1:
+        raise ValueError(f"box {geometry} must lie inside the {w}x{h} frame, 1 px clear of its edges")
+    mask = np.zeros((h, w), bool)
+    mask[by:by + bh, bx:bx + bw] = True
+    span = parse_range(rng) if rng else (0.0, info["duration"] + 1)
+    return {"mask": mask, "rect": (bx, by, bw, bh), "spans": [span], "static": False, "exact": True}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input")
     ap.add_argument("--detect-only", action="store_true", help="report and write the preview, no video")
     ap.add_argument("--skip", help="overlay numbers to leave alone, e.g. 2 or 2,3")
     ap.add_argument("--include", help="static-scene overlay numbers to remove anyway")
+    ap.add_argument("--span", action="append", default=[], metavar="N=START-END",
+                    help="exact on-screen time of overlay N, replacing the detected one, e.g. 4=20-38.5")
+    ap.add_argument("--box", action="append", default=[], metavar="W:H:X:Y[@START-END]",
+                    help="also erase this rectangle (source pixels), for the whole video or a time range")
     ap.add_argument("-o", "--output-dir", help="default: next to the input")
     ap.add_argument("--crf", type=int, default=18)
     ap.add_argument("--force", action="store_true", help="overwrite an existing output")
@@ -434,6 +498,11 @@ def main():
 
     src = Path(args.input).resolve()
     info = probe(str(src))
+    try:  # check the hand-given options before the slow passes
+        span_fix = dict(parse_span(s) for s in args.span)
+        boxes = [box_overlay(b, info) for b in args.box]
+    except ValueError as e:
+        sys.exit(f"Bad --span/--box: {e}")
     out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else src.parent
     out = out_dir / f"{src.stem} [delogo].mp4"
     if out.exists() and not args.force and not args.detect_only:
@@ -444,10 +513,17 @@ def main():
     print(f"Pass 2/2: tracking {len(groups)} candidate(s) ...")
     found = build(*track(src, info, groups), info["width"], info["height"])
     skip, include = parse_numbers(args.skip), parse_numbers(args.include)
+    unknown = sorted(k for k in span_fix if not 1 <= k <= len(found))
+    if unknown:
+        sys.exit(f"--span names overlay(s) {unknown}, but {len(found)} were found")
     overlays = []
     for k, o in enumerate(found, 1):
         ys, xs = np.nonzero(o["mask"])
         times = ", ".join(f"{clock(a)}-{clock(b)}" for a, b in o["spans"])
+        if k in span_fix:
+            o["spans"], o["exact"] = [span_fix[k]], True
+            a, b = span_fix[k]
+            times += f" -> {clock(a)}-{clock(b)} (--span)"
         if k in skip:
             status = "skipped (--skip)"
         elif o["static"] and k not in include:
@@ -457,6 +533,13 @@ def main():
             overlays.append(o)
         print(f"  {k}. x{xs.min()}-{xs.max()} y{ys.min()}-{ys.max()} ({o['mask'].sum()} px), "
               f"on screen {times}: {status}")
+    for k, o in enumerate(boxes, len(found) + 1):
+        ys, xs = np.nonzero(o["mask"])
+        a, b = o["spans"][0]
+        times = "whole video" if a == 0 and b > info["duration"] else f"{clock(a)}-{clock(b)}"
+        print(f"  {k}. x{xs.min()}-{xs.max()} y{ys.min()}-{ys.max()} ({o['mask'].sum()} px), "
+              f"{times}: remove (--box)")
+        overlays.append(o)
     if not overlays:
         print("Nothing to remove.")
         return

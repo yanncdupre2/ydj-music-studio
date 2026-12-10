@@ -10,8 +10,33 @@ venv/bin/python delogo/delogo.py VIDEO                 # "VIDEO [delogo].mp4" ne
 venv/bin/python delogo/delogo.py VIDEO --detect-only   # report + preview image only (seconds)
 venv/bin/python delogo/delogo.py VIDEO --skip 2        # leave overlay 2 alone (a false hit)
 venv/bin/python delogo/delogo.py VIDEO --include 3     # also remove static-scene overlay 3
+venv/bin/python delogo/delogo.py VIDEO --span 4=20-38.5          # overlay 4 on screen exactly 20-38.5 s
+venv/bin/python delogo/delogo.py VIDEO --box 111:49:1074:624     # also erase this box, whole video
+venv/bin/python delogo/delogo.py VIDEO --box 300:80:40:600@1:05-1:12   # ...or only from 1:05 to 1:12
 venv/bin/python delogo/delogo.py VIDEO -o ~/Desktop
 ```
+
+Two hand overrides, for what detection gets wrong:
+
+- **`--span N=START-END`** replaces overlay N's detected on-screen times with
+  exact ones, and no padding is added. Use it when a fade-in or fade-out starts
+  earlier or ends later than the tracker saw: it switches an overlay on only
+  once its edges are clear, so the faint start of a slow fade stays visible.
+  Find the real edges by stepping through frames 0.5 s apart from a few seconds
+  before the reported start (and past the end), with the contrast raised.
+  Comanchero's credit block was tracked at 23.0-37.2 s, but it fades in from
+  20.5 and is gone at 38.25, so it took `--span 4=20-38.5`.
+- **`--box W:H:X:Y[@START-END]`** adds a rectangle to erase, in source pixels
+  as in pillarbox's report, for the whole video or a time range (seconds or
+  m:ss). Use it for an overlay detection cannot reach, such as a logo whose
+  lower line sits on the edge of a black bar (bars are excluded from
+  detection). A box is filled with ffmpeg's `delogo`, interpolated across the
+  rectangle from all four edges, which continues a smooth gradient; the shaped
+  `removelogo` fill left a visible trapezoid there. The whole box is filled, so
+  keep it tight (about 4 px around the logo) and 1 px clear of the frame
+  edges, and `--skip` the detected part it replaces. Boxes are numbered after
+  the detected overlays. Comanchero's "BECO DVD / ВИДЕО" corner logo took
+  `--skip 8 --box 111:49:1074:624`.
 
 The original is never touched. Each run prints the overlays it found, numbered,
 with position and on-screen times, and writes a preview to
@@ -83,8 +108,8 @@ including the encode takes about 1.5 minutes.
   scene that never changes are reported but not removed (`--include N`); this
   flicker case gets past that check, so look at the preview and use `--skip N`.
 - **Overlays that move** (scrolling tickers, animated logos) are not handled,
-  and neither is an overlay sitting on a black bar, since nothing behind it
-  ever changes.
+  and an overlay sitting on a black bar is not detected, since nothing behind
+  it ever changes. Erase one of those with `--box`.
 - A **semi-transparent banner** behind text is only removed along its edges;
   its darkened area stays.
 - Built for **chosen videos**, not a library sweep. Most videos have no overlay,
