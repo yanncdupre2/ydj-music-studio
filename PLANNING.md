@@ -185,6 +185,17 @@ manual step: new arrivals must be run through Mixed In Key, and the
 "Mixed in Keys Exlusions" (DJ mixes, medleys, full concerts) are left
 without BPM/key on purpose and do not count as a gap.
 
+**Two keys mean start and end** (owner, 2026-12-09). A track that starts and
+ends in different keys carries both, start first: `12B/7B - Energy 5`. A track
+that starts and ends in the same key carries one key, even when a bridge or
+breakdown moves elsewhere. Mixed In Key's own two-key output does not follow
+this. Of the 4 two-key comments found on 2026-12-09, the owner cut 3 to one key
+after checking them, and the fourth (We Are the World 25) lists F major first
+although sources put its start in E. So a two-key comment written by Mixed In
+Key is checked by hand: cut to one key, or put in start/end order. The mixer
+reads one key today and skips a two-key track; reading start/end is a [mixer]
+task.
+
 ### Artist spelling cleanup: consent per artist, backed by backup and journal
 `library-management/artist_spellings.py` writes Artist / Album Artist. Unlike the
 taggers it takes one keypress per artist in `review`, not per track: an artist
