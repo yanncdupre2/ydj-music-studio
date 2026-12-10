@@ -10,7 +10,7 @@ paths, and integrations.
 ## Status by Area
 - **Mixer:** Rust SA + Held-Karp engine shipped (throughput measured 60x once, 2026-02-17, on a 17-track playlist (0.2 → 12.0 attempts/s) — a single benchmark, not a general guarantee; exact for n ≤ 20); live "Mixer input" reading, timestamped Markdown mix report, and opt-in `--export` write-back to a new Apple Music playlist (shipped 2026-06-27). **Open:** the input playlist name is still a string literal at `mixer/mixer.py:221` (`load_playlist_from_app("Mixer input")`) — track lists are no longer hardcoded, but the playlist name is.
 - **Library:** 4-source genre/year tagging, inconsistency resolver, and live AppleScript year+genre writes in production. Measured 2026-11-24 (iTunesLibrary dump, 8,622 DJ tracks): 0 missing year or genre; 43 lack BPM, 49 lack a key the mixer can read (53 tracks; 9 are deliberate exclusions in playlist "Mixed in Keys Exlusions", leaving 44: 34 never run through Mixed In Key, 4 with dual keys like `10B/10A`); 30 genre strings in use, 2 off-taxonomy. BPM and key come from Mixed In Key, not from this repo. After the Mixed In Key pass, re-measured 2026-12-09 (8,680 DJ tracks, 11 in "Mixed in Keys Exlusions"): 5 lack BPM and 1 has no mixer-readable key ("All"); the 6 are listed in `TODO.md`. Artist spelling cleanup (`artist_spellings.py`) first run 2026-11-21: 81 artists, 714 tracks changed, 89 files moved; Björk switched to "Björk" 2026-11-22. 23 tracks refused with "File permission error (-54)" are cloud-only duplicates of local files that were fixed. The 151 cloud-only duplicates of downloaded tracks (those 23 included) were deleted by hand by 2026-12-08, after their playlist memberships and stars were carried to the downloaded copies (see `library-management/README.md`); the subscription track "XXL (Blue Stahli Remix)" now reads "Mylène Farmer". **Open:** 247 tracks have no artist at all.
-- **Downloads:** complete — yt-dlp rename + MKV→MP4 / Opus→AAC conversion.
+- **Downloads:** complete — `/ydj-dl` + `rename_youtube.py`; the yt-dlp config yields H.264/AAC `.mp4`, so no conversion step. The MKV/Opus shell scripts were retired 2026-12-09 (Git history; one-off ffmpeg recipes in `downloads/README.md`).
 - **Karaoke:** `karaoke-process` script + SwiftUI GUI mature and in use.
 - **Pillarbox:** `scan.py` / `widen.py` / `apply.py` shipped 2026-11-10. First pass converted 231 videos in place (95 near-16:9 `letterbox-in-4x3` cropped, 13 `pillarbox-5x4` shape-corrected and filled, 123 `pillarbox-4x3` cropped to 4:3); backups checked and discarded. Not yet treated: 103 `letterbox-in-4x3` not near 16:9, 82 `pillarbox-other`, 21 `soft-sides` (about half false positives), and the 4:3 `native-narrow` files.
 - **Delogo:** `delogo.py` shipped 2026-11-20. Validated on Erasure "Oh L'Amour (Ooh La La Extended Live Video)" (RobsonVJ logo + credit block, both found and erased), a synthetic orange-logo / translucent-cyan-text clip over sharp 1080p footage (exact spans, no false hits), and three clean videos. Known false hit: static scenes with flickering light (Metallica "One" 7:31). Writes `[delogo].mp4` next to the input; once watched, `pillarbox/apply.py --delogo` swaps it into the library in place (backup, verify, log). Opt-in per video, not a library sweep. No library video has been swapped yet.
@@ -87,12 +87,7 @@ ydj-music-studio/
 │
 ├── downloads/                     # YouTube download processing
 │   ├── CLAUDE.md                  # Download processing AI context
-│   ├── rename_youtube.py          # Rename YouTube downloads (Artist - Title format)
-│   ├── process_mkv.sh             # Video classification (real vs static image)
-│   ├── convert_mkv_to_mp4.sh      # Lossless remuxing
-│   ├── reencode_mkv_to_mp4.sh     # Transcoding for incompatible codecs
-│   ├── reencode_all_mkv.sh        # Batch transcoding
-│   ├── convert_opus_to_aac.sh     # Opus→AAC audio conversion
+│   ├── rename_youtube.py          # Rename YouTube downloads (Artist - Title format); still pictures to .m4a
 │   └── README.md
 │
 ├── venv/                          # Python virtual environment (gitignored)
@@ -340,12 +335,8 @@ repo uses them.
 # Install ffmpeg via Homebrew (if not already installed)
 brew install ffmpeg
 
-# Process MKV files in downloads folder
-cd ~/Projects/ydj-music-studio/downloads
-./process_mkv.sh           # Classify and extract audio from static videos
-./convert_mkv_to_mp4.sh    # Lossless remux compatible files
-./reencode_all_mkv.sh      # Transcode incompatible codecs
-./convert_opus_to_aac.sh   # Convert Opus audio to AAC
+# A stray non-H.264/AAC file (.mkv, .webm, .opus): one-off ffmpeg recipes in
+# downloads/README.md, "A file that isn't H.264/AAC"
 
 # Karaoke video processing — use the karaoke-process batch tool (installed globally)
 # Full reference: karaoke-processing/karaoke-process.md

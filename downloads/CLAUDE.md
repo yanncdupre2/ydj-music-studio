@@ -1,111 +1,61 @@
-# CLAUDE.md
+# Downloads - AI Agent Context
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This subfolder gets songs from YouTube into Apple-ready files with consistent names.
+`README.md` is the full reference; this file is what an agent must not get wrong.
 
-## Repository Purpose
+## Quick Context
 
-This is a video/audio media processing workspace for downloaded content (primarily from YouTube/web sources). The scripts automate the conversion and organization of MKV video files and Opus audio files into Apple ecosystem-compatible formats (MP4/M4A).
+**Flow:** "ydj dl" YouTube playlist -> `/ydj-dl` (yt-dlp) -> `rename_youtube.py`
+dry run -> owner approves -> `--apply` -> owner imports into Apple Music.
 
-## Architecture Overview
+**Formats:** the global yt-dlp config (`~/.config/yt-dlp/config`) only produces
+H.264/AAC `.mp4`, so there is no conversion step. Still-picture uploads become
+AAC `.m4a` by stream copy. The old MKV/Opus shell scripts were retired 2026-12-09.
 
-### Processing Pipeline
+## Key Files
 
-The repository implements a multi-stage media processing pipeline:
+- `rename_youtube.py` - the renamer: parse the title, pick artist vs. title with
+  the live Apple Music artist list, clean tags, check the picture, rename
+- `../.claude/commands/ydj-dl.md` - the `/ydj-dl` procedure (download, report, rename dry run)
+- `../common/apple_music.py` - `get_all_artists_from_app()`, the live artist list
+- Outside the repo: `~/.config/yt-dlp/config`, `ydj-dl-archive.txt`,
+  `ydj-dl-sources.jsonl` (same folder), downloads in `~/Movies/YouTube Downloads/`
 
-1. **MKV Classification** (`process_mkv.sh`)
-   - Analyzes MKV files to distinguish between real videos and static image videos
-   - Uses frame sampling at 10%, 50%, and 90% of duration
-   - Compares frame similarity (threshold: 5% difference)
-   - Static images: extracts audio stream, deletes MKV
-   - Real videos: renames with "(Video)" suffix
+## Execution Constraints
 
-2. **Lossless Remuxing** (`convert_mkv_to_mp4.sh`)
-   - Fast container conversion (MKV → MP4) without re-encoding
-   - Only processes files with H.264/H.265 video + AAC audio
-   - Uses `-c copy` for bit-perfect stream copy
-   - Incompatible codecs (VP9, Opus) are skipped
+- **Dry run first, always.** Show the owner the whole dry run (renames, still
+  pictures, files for review) and point out judgment calls. Run `--apply` only
+  after they approve it.
+- **Use the venv:** `venv/bin/python3 downloads/rename_youtube.py` from the
+  project root. Bare `python3` lacks pandas.
+- **Never edit or delete** `ydj-dl-archive.txt` or `ydj-dl-sources.jsonl`; both
+  are append-only. Never delete or recreate the "ydj dl" playlist (its ID is in
+  the `/ydj-dl` command).
+- **Trash, never `rm`:** a replaced `.mp4` goes to `~/.Trash` (`move_to_trash()`),
+  which never overwrites a file already there.
+- **No "/" in any filename.** yt-dlp's "⧸" becomes " + " (reserved for mashups),
+  or a space inside a library artist's name ("AC/DC" -> "AC DC").
+- **Mashups:** `Artist 1 & Artist 2 - Song A + Song B (Credit Mashup)`, original
+  artists in song order; no credit, no "Mashup" word. Official "x" / "vs"
+  credits are not mashups. Full rules: `../PROJECT-LOCAL-CONTEXT.md`, "YouTube
+  Downloading".
+- **Type labels match the library's:** `(Video)`, `(Lyrics Video)`,
+  `(Visualizer Video)`, `(Live Video)`, `[Karaoke]`.
 
-3. **Transcoding** (`reencode_all_mkv.sh`, `reencode_mkv_to_mp4.sh`)
-   - Re-encodes incompatible codecs (VP9 → H.264, Opus → AAC)
-   - Dynamic CRF selection based on file size:
-     - Files < 50MB: CRF 21 (higher quality)
-     - Files ≥ 50MB: CRF 22 (smaller size)
-   - Automatically downscales 4K content to 1080p maximum
-   - AAC audio at 192kbps
+## Changing the parser
 
-4. **Audio Conversion** (`convert_opus_to_aac.sh`)
-   - Converts Opus audio files to M4A (AAC) format
-   - AAC 192kbps for Apple ecosystem compatibility
+`rename_youtube.py` is mostly regular expressions grown one download batch at a
+time, and a fix for one layout can break another. Before committing a change, run
+the old and new versions over the library's existing titles and "Artist - Name"
+strings and read every decision that changed; each should be a fix. This was the
+check for the 2026-12-05 and 2026-12-08 batches (2,257 titles, 2,349 strings).
 
-### File Organization
+The still-picture threshold (`STILL_THRESHOLD = 0.02`) rests on 2 stills and 100
+library videos. If a dry run misjudges a slow animated cover or a static lyric
+video, record the case before moving the threshold.
 
-- **Working directory**: Contains active media files being processed
-- **processed/ folder**: Archive for original files after successful conversion
-- All scripts move originals to `processed/` rather than deleting them
+## Related Files
 
-## Key Technical Details
-
-### FFmpeg Usage Patterns
-
-**Codec Detection:**
-```bash
-ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 "$file"
-```
-
-**Resolution Detection:**
-```bash
-ffprobe -v error -select_streams v:0 -show_entries stream=width,stream=height
-```
-
-**Quality Settings:**
-- Video: H.264 with CRF 21-22, medium preset
-- Audio: AAC 192kbps
-- Container: MP4/M4A with `+faststart` flag for streaming optimization
-
-**4K Downscaling:**
-```bash
-scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease
-```
-
-### Script Execution Pattern
-
-All scripts follow this pattern:
-1. Process files matching pattern (`*.mkv`, `*.opus`)
-2. Analyze codec/format compatibility
-3. Convert/process as needed
-4. Move originals to `processed/` folder
-5. Print summary statistics
-
-### Cross-platform Compatibility
-
-Scripts use portable stat commands:
-```bash
-stat -f%z "$file" 2>/dev/null || stat -c%s "$file" 2>/dev/null
-```
-(macOS `-f%z` falls back to Linux `-c%s`)
-
-## Dependencies
-
-Required tools:
-- `ffmpeg` - Media encoding/transcoding
-- `ffprobe` - Media analysis
-- `bc` - Floating-point calculations for frame comparison
-
-## Common Workflows
-
-### Processing New Downloaded Videos
-
-1. Place MKV files in working directory
-2. Run `./process_mkv.sh` to classify and add "(Video)" suffix
-3. Run `./convert_mkv_to_mp4.sh` for lossless H.264+AAC files
-4. Run `./reencode_all_mkv.sh` for remaining incompatible codecs
-
-### Processing Audio Files
-
-For Opus audio files: `./convert_opus_to_aac.sh`
-
-### Output Formats
-
-- Videos: MP4 (H.264 video + AAC audio, max 1080p)
-- Audio: M4A (AAC 192kbps)
-- All files optimized for Apple Music/iTunes import
+- `../PLANNING.md` - program scope; Downloads is the acquisition step
+- `../PROJECT-LOCAL-CONTEXT.md` - "YouTube Downloading": naming rules, Safari account
+- `../library-management/` - tagging after import (year/genre; BPM/key via Mixed In Key)

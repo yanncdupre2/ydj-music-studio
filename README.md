@@ -8,7 +8,7 @@ YDJ Music Studio addresses five core workflows for DJs:
 
 1. **Playlist Optimization** — Harmonic mixing via Camelot wheel + BPM continuity. Rust engine combines simulated annealing with Held-Karp exact DP for n ≤ 20 (provably optimal, seconds at that size).
 2. **Library Management** — Live AppleScript reads/writes, LLM-powered genre tagging from a canonical 31-genre taxonomy, interactive duplicate/inconsistency resolution.
-3. **YouTube Media Processing** — yt-dlp downloads → rename to `Artist - Title (Video/Karaoke/Lyrics Video)` format using a live Apple Music artist list, MKV→MP4 conversion, Opus→AAC.
+3. **YouTube Downloads** — yt-dlp downloads straight to Apple-ready H.264/AAC `.mp4` → rename to `Artist - Title (Video/Karaoke/Lyrics Video)` format using a live Apple Music artist list; still-picture uploads kept as `.m4a` audio.
 4. **Karaoke Video Prep** — Luminance-LUT pipeline turning a karaoke YouTube video into a black/white/sung-color overlay layer for Final Cut Pro `screen`/`add` blending. Optional `--no-lut` mode preserves multi-color text on a black background. Intro/outro preserve-or-blackout, zoom in/out, inverted-band polarity, outline halo, background darken, and a SwiftUI front-end.
 5. **Video Repair** — `pillarbox/` finds videos whose picture doesn't fill 16:9 and crops or non-linearly fills them; `delogo/` finds fixed logos and credit text burned into a video and erases them while they are on screen. Both swap results into the library in place, with a backup and audio/tags verified unchanged.
 
@@ -31,11 +31,10 @@ YDJ Music Studio addresses five core workflows for DJs:
 - `/fill-missing-genres-years` and `/resolve-inconsistencies` slash commands
 
 ### Downloads Processing
-- yt-dlp configured for h264/1080p with Safari cookies for YouTube Premium
+- yt-dlp configured for H.264 ≤1080p + AAC merged into `.mp4`, with Safari cookies for YouTube Premium; no conversion step needed
+- `/ydj-dl` downloads the "ydj dl" playlist with a download archive, so re-runs skip songs already fetched
 - `rename_youtube.py` normalizes downloads using a live Apple Music artist list (~5s for 3,700 artists, no CSV/XML staleness)
-- MKV classification (real video vs. static image)
-- Lossless MKV→MP4 remuxing and VP9→H.264 transcoding
-- Automatic 4K→1080p downscaling; Opus→AAC for Apple compatibility
+- Picture check: moving pictures get "(Video)"; still-picture uploads have their AAC audio copied to `.m4a` without re-encoding
 
 ### Karaoke Video Processing (`karaoke-process`)
 - Luminance-LUT pipeline: grayscale → 3-band mapping (`< lo` → black, mid → white, `≥ hi` → sung-color) for clean FCP overlay blending
@@ -136,7 +135,7 @@ ydj-music-studio/
 ├── common/              # Shared utilities (Apple Music reader, genres taxonomy)
 ├── mixer/               # Playlist optimization (Camelot, SA, planning docs)
 ├── library-management/  # Tagging, cleanup, inconsistency resolver
-├── downloads/           # YouTube media processing (rename, MKV/Opus conversion)
+├── downloads/           # YouTube downloads: rename, still pictures to .m4a
 ├── karaoke-processing/  # karaoke-process script + SwiftUI GUI + reference doc
 ├── pillarbox/           # Find + fix videos with bars baked in; in-place apply with backup
 ├── delogo/              # Find + erase fixed logos / credit text burned into a video
@@ -157,7 +156,7 @@ Each subfolder contains its own `CLAUDE.md` for focused AI agent context and dom
 
 - **Mixer** — Rust SA + Held-Karp engine (exact for n ≤ 20), live "Mixer input" playlist read, timestamped Markdown mix report with bridge hints, and opt-in `--export` write-back to a new Apple Music playlist. Open: choose the input playlist per run instead of the hardcoded name.
 - **Library** — 4-source genre/year tagging, inconsistency resolver, live AppleScript year+genre writes (in production). Open: audit + fill missing BPM/key.
-- **Downloads** — complete: yt-dlp rename to `Artist - Title (type)` + MKV→MP4 / Opus→AAC conversion.
+- **Downloads** — complete: `/ydj-dl` download of the "ydj dl" playlist to H.264/AAC `.mp4`, rename to `Artist - Title (type)`, still pictures to `.m4a`.
 - **Karaoke** — `karaoke-process` script (`~/.local/bin/karaoke-process`) + SwiftUI GUI (`/Applications/KaraokeProcessGUI.app`), mature and in use.
 - **Pillarbox** — scan, widen and in-place apply shipped; 231 videos converted in place. Open: categories not yet treated (see `PROJECT-LOCAL-CONTEXT.md`).
 - **Delogo** — detection, erase and in-place swap (`apply.py --delogo`) shipped 2026-11-20; used per chosen video. Known false hit: static scenes with flickering light.

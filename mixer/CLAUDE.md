@@ -1,90 +1,66 @@
 # Mixer - AI Agent Context
 
-This subfolder focuses on **playlist optimization** using harmonic mixing and BPM continuity.
+This subfolder orders a playlist for harmonic mixing and BPM continuity.
+`README.md` is the full reference (usage, costs, engines, constants); this file is
+what an agent changing the code must know.
 
 ## Quick Context
 
-**Purpose:** Optimize DJ playlist track order for seamless harmonic mixing and tempo flow
+**State:** shipped and in use. A Rust engine (PyO3/maturin) solves playlists of
+20 tracks or fewer exactly with Held-Karp, and larger ones by time-budgeted
+simulated annealing. A pure-Python annealing loop is the fallback when the
+engine isn't built. Input is the Apple Music playlist "Mixer input", read live by
+AppleScript; `--export` writes the order to a new playlist.
 
-**Core Algorithm:** Simulated annealing optimization with Camelot wheel harmonic compatibility
-
-**Current State:** Functional Python implementation, but slow (tens of minutes for 30-song playlist)
+**Run:** `./run-mixer.sh [minutes] [--export]` from the project root.
+`./run-mixer.sh 0.5` is a quick check. Music must be running with a "Mixer input"
+playlist.
 
 ## Key Files
 
-- `mixer.py` - Simulated annealing optimizer (613 lines)
-- `camelot.py` - Camelot wheel system (295 lines)
-- Imports `common/apple_music.py` for library loading
+- `mixer.py` - everything Python: load, cost tables, engine dispatch (`:652`),
+  Python annealing fallback, report, export
+- `camelot.py` - Camelot wheel: key parsing, semitone shifts, `extract_key_from_comments()`
+- `create_key_playlists.py` - one-time helper that built the per-key smart playlists
+- `../src/ydj_mixer_engine/src/` - Rust: `lib.rs` (Python entry points),
+  `cost.rs`, `annealing.rs`, `held_karp.rs`
+- `../run-mixer.sh` - loads `~/.cargo/env` and the venv, then runs `mixer.py`
+- `../common/apple_music.py` - `load_playlist_from_app()`, `add_tracks_to_playlist()`
+- `HELD-KARP-PLAN.md`, `OPTIMIZER-PLAN.md`, `DOE-ANNEALING-PARAMS.md` - design and tuning records
 
 ## Architecture
 
-### Optimization Approach
-1. Load track metadata from "Mixer input" Apple Music playlist via AppleScript
-2. Extract BPM and Camelot key (stored in Comments field)
-3. Try random track orderings with key shifts (-1, 0, +1 semitones)
-4. Score each ordering: harmonic cost + tempo cost + shift penalty
-5. Accept better solutions; occasionally accept worse (simulated annealing)
-6. Run attempts until time budget exhausted (default 5 minutes)
-7. Report best ordering with bridge key suggestions for high-cost transitions
-
-### Cost Function
-- Harmonic: Based on Camelot wheel compatibility (0 = perfect, 5 = dissonant)
-- Tempo: Penalty for BPM jumps beyond threshold (default: 4.5 BPM)
-- Shift: Small penalty for using shifted keys vs. original
-
-### Camelot Wheel
-- 12 positions (like clock: 1-12)
-- Two modes per position: A (minor), B (major)
-- Compatible transitions: same number, ±1 number, A↔B at same number
-
-## Current State
-
-- ✅ Reads from "Mixer input" Apple Music playlist (no hardcoded track list)
-- ✅ Time-budgeted optimizer (5 min default, ~80 attempts for 17 tracks)
-- ✅ Delta cost SA optimization (O(1) per iteration with integer key lookups)
-- ✅ Bridge key suggestions for high-cost transitions
-- ✅ DOE for annealing parameters completed — nominal values confirmed optimal (`DOE-ANNEALING-PARAMS.md`)
-- 🚧 Candidate library from DJ playlists (code ready, disabled)
-- Future: Rust SA engine for 50-100x speedup (`OPTIMIZER-PLAN.md`)
+- **Python owns all I/O and reporting.** It turns the playlist into flat tables
+  (BPMs, key ids, shift table, direct and indirect harmonic costs) plus
+  cost and annealing parameter dicts, and passes them to Rust. The Rust engine
+  holds no constants of its own.
+- **Constants live only at the top of `mixer.py`.** Change a cost or threshold
+  there and both engines follow.
+- **The tempo formula exists twice:** in `mixer.py` (`tempo_cost_value()`,
+  `_fast_edge_cost()`, used by the fallback and the report) and in `cost.rs`.
+  Changing the formula, not just a constant, means changing both, then
+  rebuilding (`maturin develop --release`; steps in `../PROJECT-LOCAL-CONTEXT.md`).
+- **`mixer.py` is a top-level script.** Argument parsing and the playlist load run
+  at import. Don't import it from other code.
+- **Keys come from Mixed In Key.** Comments read `07A - Energy 7`;
+  `extract_key_from_comments()` takes the first word and strips leading zeros.
+  A track without a BPM or a readable key is skipped with a `WARNING`. This repo
+  never writes BPM or Comments (`../PLANNING.md`, Architecture Decisions).
 
 ## Execution Constraints
 
-- **Do NOT modify camelot.py** unless fixing bugs - well-tested harmonic logic
-- **Performance optimization** - Python SA loop already optimized with delta cost + integer arrays; major further gains require Rust (Phase 5)
-- **Track list format** - If helping add tracks, maintain tuple format: `("Title", "Artist")`
-- **Key extraction** - Keys must be in Comments field of Apple Music tracks (e.g., "5A" for A-minor at position 5)
+- **Writes are additive.** `--export` creates `Mixer output <timestamp>` and never
+  changes "Mixer input" or any other existing playlist. Keep it that way.
+- **Don't modify `camelot.py`** except to fix a bug; the harmonic logic is tested.
+- **Annealing parameters** (`TOTAL_ITERATIONS`, `INITIAL_TEMP`, `FINAL_TEMP`) were
+  confirmed by a DOE (`DOE-ANNEALING-PARAMS.md`). Change them only with new
+  measurements.
 
-## Common Tasks
+## Open Items
 
-### Adding tracks to mix
-Add tracks to the "Mixer input" playlist in Apple Music. The mixer reads from this playlist directly via AppleScript.
-
-### Adjusting optimization parameters
-Edit global parameters at top of `mixer.py` (lines 18-42)
-
-### Understanding output
-- Each track shows: position, BPM, original key [shift], effective key, transition costs
-- Harmonic cost (H): 0 = perfect, 0.5-1 = good, 5+ = bad
-- Tempo cost (T): 0 = within threshold, 5+ = tempo break
-
-## Future Development
-
-**Phase 3 priorities:**
-1. ~~Dynamic playlist management (not hardcoded arrays)~~ — shipped; tracks load live from Apple Music.
-2. Read Apple Music playlists by name — **still open**: `mixer.py:221` hardcodes `"Mixer input"`; there is no flag to pick another playlist.
-3. ~~Export optimized playlist back to Apple Music~~ — shipped 2026-06-27 as the opt-in `--export` flag (see `mixer/mixer.py`).
-4. Visual flow chart of transitions
-
-**Phase 5: Rust port**
-- 10-100x performance improvement target
-- Keep Python wrapper for integration
-- Focus on optimization loop, not I/O
-
-## Related Files
-
-- `../common/apple_music.py` - Loads library from XML export
-- `../common/genres.json` - Not used by mixer, but part of library management
-- `../PLANNING.md` - Full project vision and roadmap
-- `../PROJECT-LOCAL-CONTEXT.md` - Overall project context
-
-When working on mixer code, focus on this subfolder. For library management tasks, work in `../library-management/`.
+- The input playlist name is hardcoded: `mixer.py:221`,
+  `load_playlist_from_app("Mixer input")`. A [mixer] task in `../TODO.md` carries it.
+- Suggesting real bridge tracks from the DJ library: `find_insertion_candidates()`
+  and `report_tempo_break_insertions()` exist, but their call sites
+  (`mixer.py:617-632`, `:1025`) are commented out by design.
+- Visual flow chart of the transitions.

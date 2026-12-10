@@ -33,7 +33,7 @@ to serve it:
 |---|---|---|
 | **Library** | Metadata tagging, cleanup, consensus genre/year enrichment — the continuing work | `library-management/README.md` |
 | **Mixer** | Harmonic + BPM-continuity playlist optimization over the enriched library | `mixer/README.md` |
-| **Downloads** | YouTube acquisition, renaming, and Apple-compatible conversion | `downloads/README.md` |
+| **Downloads** | YouTube acquisition to Apple-ready files, and renaming | `downloads/README.md` |
 | **Karaoke** | Video prep for Final Cut Pro overlay blending | `karaoke-processing/karaoke-process.md` |
 | **Pillarbox** | Find and fix DJ videos whose picture doesn't fill 16:9 (bars baked in, letterbox inside 4:3) | `pillarbox/README.md` |
 | **Delogo** | Erase fixed logos and credit text burned into DJ videos | `delogo/README.md` |
@@ -53,7 +53,7 @@ cannot.
 - Consensus tagging from four sources (duplicates, LLM, web, MusicBrainz) and interactive inconsistency resolution
 - A canonical 31-genre compound taxonomy (`common/genres.json`)
 - Harmonic mixing optimizer using the Camelot wheel and ±1 semitone key shifts
-- YouTube acquisition via yt-dlp, renaming to `Artist - Title (type)`, and MKV→MP4 / Opus→AAC conversion
+- YouTube acquisition via yt-dlp straight to Apple-compatible H.264/AAC `.mp4` (still-picture uploads kept as `.m4a` audio), renamed to `Artist - Title (type)`. The MKV→MP4 / Opus→AAC conversion scripts were retired 2026-12-09: the yt-dlp config no longer produces anything that needs converting
 - Karaoke video enhancement for FCP `screen`/`add` overlay blending, CLI plus a macOS GUI front-end
 - Video framing repair for `MASTER LIST DJ VIDEO`: detect baked-in bars, then crop or non-linearly fill to 16:9 in place, with audio, timing and DJ cue tags verified unchanged
 - Burned-in overlay removal for chosen DJ videos: detect fixed logos and credit text regardless of colour, erase them while on screen, and swap the watched result in place, with audio, timing and DJ cue tags verified unchanged (added 2026-11-20)
@@ -106,9 +106,10 @@ key/BPM hints; opt-in `--export` writes the order back as a new playlist.
 **Open:** the input playlist name is still hardcoded at `mixer/mixer.py:221`.
 The candidate-library tempo-break insertion path remains commented out by design.
 
-### Downloads — YouTube media processing
-yt-dlp acquisition (h264/1080p, Safari cookies) → rename using a live Apple
-Music artist list → remux and audio conversion for Apple compatibility.
+### Downloads — YouTube acquisition
+yt-dlp acquisition of the "ydj dl" playlist (`/ydj-dl`: H.264 ≤1080p + AAC
+merged into `.mp4`, Safari cookies, a download archive) → rename using a live
+Apple Music artist list, with still-picture uploads reduced to `.m4a` audio.
 Essentially complete.
 
 ### Karaoke — video prep for FCP overlay
