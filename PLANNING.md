@@ -92,7 +92,7 @@ and interactive inconsistency resolution. Live AppleScript reads and writes for
 year and genre, in production use.
 BPM and Camelot key come from Mixed In Key (see Architecture Decisions).
 **Open (measured 2026-12-10 with `library-management/coverage_audit.py`):**
-1 of 8,668 eligible DJ tracks lacks a key the mixer can read: We Are the World
+1 of 8,672 eligible DJ tracks lacks a key the mixer can read: We Are the World
 25 carries a start/end key pair (`7B/12B`), which the mixer reads only once the
 [mixer] start/end-key task is done. Every other eligible DJ track has BPM and a
 readable key (11 more sit in "Mixed in Keys Exlusions" on purpose), down from
@@ -297,7 +297,7 @@ and keeps agent context scoped to the area being worked on.
 ## Standing Conditions
 
 - **Mixer:** optimizes directly from an Apple Music playlist chosen per run (not a hardcoded name) and writes the result back as a new playlist; exact optimum for n ≤ 20. *Partially met: write-back and exact n ≤ 20 ship; the input playlist name is still the literal "Mixer input" at `mixer/mixer.py:221`. Carried by a [mixer] task.*
-- **Library:** <5% of the DJ library missing year/genre; BPM and Camelot key populated for mixer-eligible tracks; consistent compound-genre taxonomy. *Measured 2026-12-10 with `library-management/coverage_audit.py` over the 8,679 DJ tracks. Year/genre and taxonomy **met**: 0 missing year, 0 missing genre; 29 genre strings in use, 1 of them off-taxonomy — `Special` (2 tracks, deliberately retained). BPM/key **not met by 1 track**: leaving out the 11 deliberate exclusions, every track has BPM, and all but We Are the World 25 have a key the mixer can read (first word of Comments a valid Camelot key). That track carries a start/end pair (`7B/12B`, see Architecture Decisions); carried by the [mixer] start/end-key task. Down from 44 gaps on 2026-11-24.*
+- **Library:** <5% of the DJ library missing year/genre; BPM and Camelot key populated for mixer-eligible tracks; consistent compound-genre taxonomy. *Measured 2026-12-10 with `library-management/coverage_audit.py` over the 8,683 DJ tracks. Year/genre and taxonomy **met**: 0 missing year, 0 missing genre; 29 genre strings in use, 1 of them off-taxonomy — `Special` (2 tracks, deliberately retained). BPM/key **not met by 1 track**: leaving out the 11 deliberate exclusions, every track has BPM, and all but We Are the World 25 have a key the mixer can read (first word of Comments a valid Camelot key). That track carries a start/end pair (`7B/12B`, see Architecture Decisions); carried by the [mixer] start/end-key task. Down from 44 gaps on 2026-11-24.*
 - **Downloads:** files land in Apple-compatible formats with consistent `Artist - Title (type)` names. *Satisfied and stable since 2026-04-28. Qualitative, with no automated check.*
 - **Karaoke:** overlays render predictably for FCP `screen`/`add` blending across the channels in use. *Satisfied and stable since 2026-05-09. Qualitative, validated by eye per channel.*
 - **Infra:** no data-loss incidents from library writes; backup/restore documented and tested; **no script, command or skill in this program deletes a library track**. *No incidents to date, and the no-deletion property holds as of 2026-09-19. Backup/restore **met 2026-11-21**: `common/library_backup.py`, restore tested end to end through Music's Choose Library switch; a bulk write takes a fresh backup first. The no-deletion condition is what makes `--dry-run` sufficient in place of an isolated test library — if it is ever broken, that decision must be revisited.*
@@ -320,9 +320,10 @@ and keeps agent context scoped to the area being worked on.
   measured lull (re-based 2026-11-24; the value is unchanged). Kept generous
   on purpose: the arrival depends on the owner pulling new music in, so a
   quiet stretch reflects their attention rather than a supply that stopped.
-- **Last inflow:** 2026-11-11 — 1,449 MP3s from the Lefaou hard drive added
-  to the library (playlist "Lefaou import"), with genre and year left blank
-  for categorization. Record only real arrivals here: `P-PLAN-009` reads the
+- **Last inflow:** 2026-12-10 — 4 tracks from the "ydj dl" playlist (Sk8er
+  Boi and Moon Ray - Comanchero videos, Gaullin - All The Things video and
+  audio), after /ydj-dl batches on 2026-12-05 and 2026-12-08. Before that,
+  2026-11-11: 1,449 MP3s from the Lefaou hard drive. Record only real arrivals here: `P-PLAN-009` reads the
   date and not any caveat, so a proxy such as a commit date counts as an
   arrival.
 
