@@ -7,13 +7,13 @@ You are working in the `ydj-music-studio` project. The library management script
 ### Step 1: Detect inconsistency groups and research (ONE command)
 Run `resolve_inconsistencies.py` to scan the "DJ AUDIO + VIDEO" playlist in Apple Music for groups with conflicting metadata:
 ```bash
-cd /Users/fydupre/Projects/ydj-music-studio/library-management && python3 resolve_inconsistencies.py --output /tmp/inconsistency_groups.json
+cd /Users/fydupre/Projects/ydj-music-studio/library-management && ../venv/bin/python3 resolve_inconsistencies.py --output /tmp/inconsistency_groups.json
 ```
 This reads tracks **directly from Apple Music via AppleScript** (no XML export needed), detects groups, filters out already-ignored tracks, and queries Source A (group majority) and Source D (MusicBrainz) for each group.
 
 To analyze a specific playlist instead:
 ```bash
-cd /Users/fydupre/Projects/ydj-music-studio/library-management && python3 resolve_inconsistencies.py --playlist "Playlist Name" --output /tmp/inconsistency_groups.json
+cd /Users/fydupre/Projects/ydj-music-studio/library-management && ../venv/bin/python3 resolve_inconsistencies.py --playlist "Playlist Name" --output /tmp/inconsistency_groups.json
 ```
 
 ### Step 2: Fill in Source B + targeted Source C

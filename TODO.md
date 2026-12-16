@@ -37,6 +37,8 @@ or edit tasks through the close request's `task_changes`, never by hand.
 
 - [ ] rename_youtube.py: leave files listed under 'No artist detected' untouched on --apply instead of renaming them [downloads] <!-- gtd-task: 2ccd5b8c-fa93-453b-921c-554774526386 -->
 
+- [ ] rename_youtube.py: catch slideshows in the video check. Three frames at 20/50/80% called a 5-6 slide, mostly-text slideshow a moving picture (Gigi D'Agostino - L'Amour Toujours extended, 2026-12-15); sample many frames and count scene changes, and send few-slide files to the still-picture (.m4a) list [downloads] <!-- gtd-task: c1c4c4f9-8dd0-4f5b-bdf7-ec8e084911b5 -->
+
 ## Done
 
 _(empty — checked-off items live here briefly until the next session close drains them into `SESSION-LOG.md`)_

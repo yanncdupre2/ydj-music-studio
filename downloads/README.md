@@ -106,7 +106,10 @@ of its length, at 64x36 in grayscale):
 
 The 0.02 threshold rests on 2 still uploads and 100 library videos. A slow
 animated cover or a mostly static lyric video could be judged wrong, so read
-the still-picture list in each dry run.
+the still-picture list in each dry run. A slideshow fails the other way: when
+the three frames land on different slides it reads as a moving picture
+(2026-12-15: a 5-6 slide, mostly-text slideshow got " (Video)"; a TODO tracks
+the fix). Check the " (Video)" additions too.
 
 ### No artist in the title
 

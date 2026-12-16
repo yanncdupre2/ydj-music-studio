@@ -52,7 +52,10 @@ check for the 2026-12-05 and 2026-12-08 batches (2,257 titles, 2,349 strings).
 
 The still-picture threshold (`STILL_THRESHOLD = 0.02`) rests on 2 stills and 100
 library videos. If a dry run misjudges a slow animated cover or a static lyric
-video, record the case before moving the threshold.
+video, record the case before moving the threshold. Known miss: a slideshow with
+a few slides passes as a moving picture, because the three frames land on
+different slides (TODO.md tracks a scene-change check). Point out " (Video)"
+additions that may be slideshows.
 
 ## Related Files
 

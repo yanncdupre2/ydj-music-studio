@@ -7,7 +7,7 @@ You are working in the `ydj-music-studio` project. The library management script
 ### Step 1: Research automated sources (ONE command)
 Run `research_tracks.py` reading directly from the smart playlist "Genre or Year Blank":
 ```bash
-cd /Users/fydupre/Projects/ydj-music-studio/library-management && python3 research_tracks.py --playlist "Genre or Year Blank" --output /tmp/recommendations.json
+cd /Users/fydupre/Projects/ydj-music-studio/library-management && ../venv/bin/python3 research_tracks.py --playlist "Genre or Year Blank" --output /tmp/recommendations.json
 ```
 This queries Source A (duplicates in Apple Music) and Source D (MusicBrainz) for every track.
 
