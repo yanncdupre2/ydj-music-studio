@@ -4,9 +4,9 @@ usage: python3 parse_ocr.py WORK/ocr.jsonl LAYOUT WORK/parsed.json
 
 Every compilation places its overlays differently, so each needs a LAYOUT
 function: given one frame's OCR boxes, return (rank, title, artist, year) or
-None. Look at a few frames first (show_ocr.py) and write a new one; the two
-below are the videos checked on 2026-12-06. Vision boxes are normalized with
-the origin at the bottom left (y grows upward).
+None. Look at a few frames first (show_ocr.py) and write a new one; the three
+below are the videos checked so far. Vision boxes are normalized with the
+origin at the bottom left (y grows upward).
 
 The vote picks the most common reading of each field across a rank's frames.
 Check the result: long or faded titles can still come out cut or garbled, and
@@ -77,7 +77,27 @@ def layout_center(items):
     return rank, " ".join(title_lines), artist, year
 
 
-LAYOUTS = {"boogiehead": layout_boogiehead, "center": layout_center}
+def layout_streams(items):
+    """"100 most streamed edm songs": rank top left; bottom left, the artist
+    line above "TITLE (YEAR)"; a stream count top right (ignored)."""
+    rank = artist = title = year = None
+    for r in items:
+        t = r["t"].strip()
+        if r["x"] < 0.12 and r["y"] > 0.75 and RANK_RE.fullmatch(t.replace(" ", "")):
+            rank = int(RANK_RE.match(t).group(1))
+        elif 0.14 < r["x"] < 0.26 and 0.04 < r["y"] < 0.10:
+            m = re.match(r'^(.*\S)\s*\(((?:19|20)\d\d)\)$', t)
+            if m:
+                title, year = m.group(1), m.group(2)
+        elif 0.14 < r["x"] < 0.26 and 0.10 <= r["y"] < 0.17:
+            artist = t
+    if rank is None or not artist or not title:
+        return None
+    return rank, title, artist, year
+
+
+LAYOUTS = {"boogiehead": layout_boogiehead, "center": layout_center,
+           "streams": layout_streams}
 
 
 def vote(path, parser):

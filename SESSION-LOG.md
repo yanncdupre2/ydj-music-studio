@@ -2,22 +2,24 @@
 
 ## Recent Sessions
 
-### 2026-12-16 — Session close
+### 2026-12-17 — Session close
 
-<!-- gtd-session: 5fcb1156-d9f7-44b6-b26f-cea7178a4928 -->
+<!-- gtd-session: fc519681-c37d-4c4d-ac8e-71366e40ee5f -->
 
 **Outcomes:**
-- ydj-dl batch: 6 playlist entries downloaded (0 skipped, 0 failed) and renamed; 4 names fixed by hand (Toxic (Uncut Video), L'Amour Toujours capitalization, XXL (Blue Stahli Remix) instead of the @bluestahli handle). One still-picture upload became an .m4a through the script; L'Amour Toujours (Extended) became an .m4a by audio stream copy after the owner found it was a 5-6 slide text slideshow the frame check had labeled (Video).
-- Owner imported the batch: 1080p Toxic (Video) and Toxic (Uncut Video) replaced the 640x348 and 640x356 copies; the XXL Blue Stahli remix was kept as audio only (owner's 128 kbps MP3, already matched by iTunes Match).
-- /fill-missing-genres-years tagged the 6 new tracks; 'Genre or Year Blank' is empty.
-- Download docs now record the slideshow miss (README, CLAUDE.md); /resolve-inconsistencies and /fill-missing-genres-years run the project venv (bare python3 has no pandas, which resolve_inconsistencies.py needs).
+- Year fixes, 11 tracks, written by database ID after a library backup (2026-12-16 09.32.56) and checked in Music: Gigi D'Agostino - L'Amour Toujours to 1999 (4 tracks) and Britney Spears - Toxic to 2003 (4 tracks), wrong years the 2026-12-15 batch's tagging copied from older copies; Avril Lavigne Girlfriend (Video) to 2007, Complicated (Avril's Cut Video) to 2002, purchased Sk8er Boi (Video) to 2002.
+- compilation_check on '100 most streamed edm songs.mp4' (new 'streams' layout in parse_ocr.py): 105 songs (100 ranks + 5 honorable mentions) -> 62 owned as a music video, 2 only as a lyrics or live video, 6 as audio only, 35 not in the library. Delivered as ~/Movies/YouTube Downloads/edm-streamed-library-check.xlsx (Songs and Summary sheets).
+- compilation_check README records the third video, the ranks OCR missed, and the loose matcher's false matches (Stay, My Way) and miss (Fast Car remix under Tracy Chapman), each corrected with --overrides.
 
 **Decisions:**
-- Mylène Farmer - XXL (Blue Stahli Remix) takes the original song's year, 1995 (Pop), not the remix's 2024, to match the other XXL tracks. Owner's choice for this track, not a general remix rule.
+- Correction to the 2026-12-16 entry: XXL (Blue Stahli Remix) at 1995 follows the documented year rule (variants take the original song's year); it was not an exception to it.
+
+**Completed tasks:**
+- Fix Avril Lavigne years: Girlfriend (Video) 2003 -> 2007, Complicated (Avril's Cut Video) 2003 -> 2002, and the purchased Sk8er Boi (Video) 2003 -> 2002 (not in the DJ playlists, so the resolver skips it) [library]
 
 **Unresolved:**
-- ~/Music/iTunes/iTunes Music/Music/Mylène Farmer/Unknown Album/XXL Blue Stahli Remix.m4a (AAC ~270 kbps, dated Nov 21) is referenced by no visible Mylène Farmer track: a fallback if iTunes Match fails, otherwise Trash it.
-- Owner's own follow-ups: Mixed In Key pass on the 6 new tracks; waiting on iTunes Match for the two Gigi D'Agostino .m4a files.
+- '100 most streamed edm songs.mp4' is still in ~/Movies/YouTube Downloads/, and rename_youtube.py reads every .mp4 there: move it out before the next /ydj-dl, or leave it out of --apply.
 
 **Possible next-session objectives:**
-- Run library-management/compilation_check on '100 most streamed edm songs.mp4' and pick what to download (recommended)
+- Download the EDM songs the owner queues in 'ydj dl' with /ydj-dl, then tag them (recommended)
+- rename_youtube.py: catch slideshows in the video check (c1c4c4f9)

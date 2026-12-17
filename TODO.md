@@ -11,9 +11,7 @@ or edit tasks through the close request's `task_changes`, never by hand.
 
 ## Next
 
-- [ ] Run library-management/compilation_check on "100 most streamed edm songs.mp4": add its layout (rank top left; artist above "TITLE (YEAR)" bottom left), then pick what to download [library] <!-- gtd-task: 4ad17b43-d171-4973-aeb1-c37e6ab8235b -->
-
-- [ ] Fix Avril Lavigne years: Girlfriend (Video) 2003 -> 2007, Complicated (Avril's Cut Video) 2003 -> 2002, and the purchased Sk8er Boi (Video) 2003 -> 2002 (not in the DJ playlists, so the resolver skips it) [library] <!-- gtd-task: b60e75ac-fb1d-4916-84bb-8a2fd7316b45 -->
+- [ ] Pick which of the 35 songs from '100 most streamed edm songs' not in the library to queue in 'ydj dl' (list: ~/Movies/YouTube Downloads/edm-streamed-library-check.xlsx), then move the compilation video out of that folder [library] <!-- gtd-task: 4ad17b43-d171-4973-aeb1-c37e6ab8235b -->
 
 ## Later
 
