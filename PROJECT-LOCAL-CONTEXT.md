@@ -378,6 +378,39 @@ karaoke-process "/path/to/video.mp4" -f 90                        # still-frame 
 karaoke-process "/path/to/video.mp4" -b 20% -l 20% --corners-only -f 20  # corners-only mask preview
 ```
 
+**Putting the original audio back on a VirtualDJ video-mix export** (first
+done 2026-12-27, Alok & VIZE ft. Alida "Love Again (DawidDJ Remix) (Video)").
+The owner mixes an extended or remix audio track against a shorter music video
+in VirtualDJ and exports an mp4. The export re-encodes the audio (AAC 256k,
+with VirtualDJ's gain: −4 dB there) and writes 720p30 H.264 at ~5.8 Mbps even
+from a 1080p25 source. Keep its picture, replace its audio:
+- **Align first.** Cross-correlate the export's audio against the source track
+  and confirm one constant offset at start, middle and end (no tempo change, no
+  jumps); it was +73 ms. Delay the video by the offset in whole frames and trim
+  the sub-frame remainder from the audio when those samples are silence.
+- **The result must be `.mp4` with AAC.** Apple (AVFoundation) ignores an MP3
+  track stream-copied into `.mp4`, so Music and QuickTime play it silent. A
+  `.mov` holds MP3 untouched and VirtualDJ plays it, but Mixed In Key won't
+  open `.mov` and the library holds none.
+- **Clipping:** `aac_at` takes 16-bit input only, and loud masters decode above
+  full scale (+3.16 dBFS, 41k samples, there), so lower the level before the
+  16-bit conversion.
+- Music read the `-metadata` title, artist, genre and year on import.
+
+```bash
+# offset 73 ms = 2 frames at 30 fps (2 x 33.3 ms) + 278 silent samples at 44.1 kHz;
+# stop=163 holds the export's last (black) frame while the source fades out
+ffmpeg -i export.mp4 -i source.mp3 -map 0:v:0 -map 1:a:0 \
+  -vf "tpad=start=2:start_mode=clone:stop=163:stop_mode=clone" \
+  -c:v libx264 -preset slow -crf 23 -pix_fmt yuv420p \
+  -af "atrim=start_sample=278,asetpts=PTS-STARTPTS,volume=-4dB,aresample=out_sample_fmt=s16:dither_method=triangular" \
+  -c:a aac_at -aac_at_mode cvbr -b:a 256k \
+  -map_metadata -1 -metadata title="… (Video)" -metadata artist="…" \
+  -metadata genre="…" -metadata date=YYYY -movflags +faststart out.mp4
+```
+CRF 23 was chosen from a trial against the export (VMAF 95.3 / 94.1 / 93.3 /
+92.4 at CRF 20 / 22 / 23 / 24): 187 MB became 59 MB.
+
 ### Mixer Usage (Current)
 `run-mixer.sh` is the supported entry point — it sources `~/.cargo/env` and the
 venv before running, so the Rust engine is importable.
