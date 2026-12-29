@@ -2,21 +2,25 @@
 
 ## Recent Sessions
 
-### 2026-12-27 — Session close
+### 2026-12-28 — Session close
 
-<!-- gtd-session: 603f14df-016f-4362-846c-c918973d87d8 -->
+<!-- gtd-session: 60ed8182-6651-4b96-9a88-6efe886736ec -->
 
 **Outcomes:**
-- New DJ video Alok & VIZE ft. Alida - Love Again (DawidDJ Remix) (Video), built from a VirtualDJ mix export: the export's picture re-encoded at CRF 23 (187 MB to 59 MB) and the original remix's audio as AAC 256k from Apple's encoder, in place of VirtualDJ's re-encode (which carried its -4 dB gain). Sync checked against the export: exact under ffmpeg, 3 ms under AVFoundation.
-- Owner imported it, tagged it with Mixed In Key (12A, 128 BPM, Energy 6) and added it to MASTER LIST DJ VIDEO and MASTER MIXED IN KEY PROCESSED (once each). Year 2021 and genre EDM, House, Techno came from the file's tags; coverage_audit shows no gap for it.
-- PROJECT-LOCAL-CONTEXT.md, Media Processing (ffmpeg): recipe and constraints for putting the original audio back on a VirtualDJ video-mix export.
+- New area VDJ video: `vdj-video/vdj_swap.py` (alignment, plan, build, checks), `vdj-video/avcheck.swift` (AVFoundation playability check) and the `/vdj-swap` command, documented in `vdj-video/README.md`. It keeps a VirtualDJ mix export's picture and puts the original audio track back.
+- Validated on the Love Again (DawidDJ Remix) export (same result as the hand-made file: +73 ms, 59 MB, sync 0.0 ms, macOS plays it) and on synthetic exports from an AAC track: copy with held frames, dropped frames, 2 s trim, another song leaking in (warned). Tempo +0.3%, a 10 s jump and the wrong source were refused.
+- Testing caught and fixed two bugs: a jump on the audio deck was accepted as 'effects', and the copy-mode packet check misread ffmpeg's framemd5 lines.
+- PLANNING.md gains the VDJ video area; PROJECT-LOCAL-CONTEXT.md's long recipe from the previous close became a pointer to the README; README.md lists the sixth workflow.
 
 **Decisions:**
-- VirtualDJ-export audio swaps end as .mp4 with AAC 256k (aac_at, constrained VBR). Apple plays an MP3 stream-copied into .mp4 silent; .mov keeps the MP3 untouched but Mixed In Key won't open it and the library holds none; ALAC added 24 MB for a YouTube-sourced MP3. Video at CRF 23 (VMAF 93.3 against the export).
+- The audio deck stays untouched in these mixes (no loop, jump, scratch, tempo or pitch change), so the script refuses rather than rebuilds when the offset is not constant. No rebuilding of looped audio in v1.
+- AAC sources are stream-copied and the picture shifted by whole frames (sync error at most half a frame); MP3 and other formats become AAC 256k (aac_at), aligned exactly, with gain lowered to a -1 dBFS peak when the master would clip. Output is always .mp4 with AAC.
+- The output ends with the export unless the source continues only as a quiet fade, which is kept over the held last frame; --end overrides. Video is libx264 CRF 23 at the export's resolution.
+- The tool stops at a checked file; the owner plays it in VirtualDJ, imports it, tags it in Mixed In Key and adds it to the playlists.
 
 **Unresolved:**
-- Mixed In Key rated the new video Energy 6 and the MP3 Energy 7 for the same music (the video's audio is 4 dB quieter); left as rated unless the owner aligns them by hand.
+- VirtualDJ records at 1280x720 (recordVideoResolution default); 1920x1080 is available in Settings → Options if the owner wants full-HD exports. Not changed: VirtualDJ's files are never edited by scripts.
 
 **Possible next-session objectives:**
-- Check We Are the World 25's start and end keys and write its comment start first (c5eac2b7) (recommended)
-- If VirtualDJ-export audio swaps recur, script the recipe (offset detection, frame shift, AAC encode, checks)
+- Check We Are the World 25's start and end keys on the keyboard and write its comment (the Now task) (recommended)
+- Use /vdj-swap on the next VirtualDJ video-mix export

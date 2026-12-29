@@ -37,6 +37,7 @@ to serve it:
 | **Karaoke** | Video prep for Final Cut Pro overlay blending | `karaoke-processing/karaoke-process.md` |
 | **Pillarbox** | Find and fix DJ videos whose picture doesn't fill 16:9 (bars baked in, letterbox inside 4:3) | `pillarbox/README.md` |
 | **Delogo** | Erase fixed logos and credit text burned into DJ videos | `delogo/README.md` |
+| **VDJ video** | Put the original audio back on a VirtualDJ video-mix export (an extended or remix track over a cue-jumped radio-edit video) | `vdj-video/README.md` |
 | **Infra** | Shared Apple Music access, genre taxonomy, build environment, write safety | `common/README.md` |
 
 **Why this program has no terminal state.** Music keeps arriving. Every new
@@ -57,6 +58,7 @@ cannot.
 - Karaoke video enhancement for FCP `screen`/`add` overlay blending, CLI plus a macOS GUI front-end
 - Video framing repair for `MASTER LIST DJ VIDEO`: detect baked-in bars, then crop or non-linearly fill to 16:9 in place, with audio, timing and DJ cue tags verified unchanged
 - Burned-in overlay removal for chosen DJ videos: detect fixed logos and credit text regardless of colour, erase them while on screen, and swap the watched result in place, with audio, timing and DJ cue tags verified unchanged (added 2026-11-20)
+- Videos for extended and remix tracks: keep the picture of a VirtualDJ mix export (the music video cue-jumped or looped to follow the untouched audio track) and replace its re-encoded audio with the original track, lined up to the sample; refused when the audio deck was looped, jumped or retimed (added 2026-12-27)
 - File renaming driven by metadata tags
 - Apple Music integration: bulk reads read-only; year and genre writes live and gated per track
 
@@ -83,7 +85,7 @@ Maintaining a DJ library of this size by hand does not scale:
 
 ## Strategy and Breakdown
 
-Five areas, no fixed sequencing — each evolves independently. Operational detail
+No fixed sequencing between areas — each evolves independently. Operational detail
 lives in each area's reference, linked in the Objective table above.
 
 ### Library — the continuing work

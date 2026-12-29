@@ -14,6 +14,7 @@ paths, and integrations.
 - **Karaoke:** `karaoke-process` script + SwiftUI GUI mature and in use.
 - **Pillarbox:** `scan.py` / `widen.py` / `apply.py` shipped 2026-11-10. First pass converted 231 videos in place (95 near-16:9 `letterbox-in-4x3` cropped, 13 `pillarbox-5x4` shape-corrected and filled, 123 `pillarbox-4x3` cropped to 4:3); backups checked and discarded. Not yet treated: 103 `letterbox-in-4x3` not near 16:9, 82 `pillarbox-other`, 21 `soft-sides` (about half false positives), and the 4:3 `native-narrow` files.
 - **Delogo:** `delogo.py` shipped 2026-11-20. Validated on Erasure "Oh L'Amour (Ooh La La Extended Live Video)" (RobsonVJ logo + credit block, both found and erased), a synthetic orange-logo / translucent-cyan-text clip over sharp 1080p footage (exact spans, no false hits), and three clean videos. Known false hit: static scenes with flickering light (Metallica "One" 7:31). Writes `[delogo].mp4` next to the input; once watched, `pillarbox/apply.py --delogo` swaps it into the library in place (backup, verify, log). Opt-in per video, not a library sweep. No library video has been swapped yet. Hand overrides since 2026-12-10: `--span N=START-END` (exact on-screen time for a fade the tracker caught late) and `--box W:H:X:Y` (a rectangle filled with ffmpeg's `delogo`, for a logo on a bar edge). First used on Moon Ray - Comanchero (Video) before import: credit block by `--span 4=20-38.5`, corner logo by `--box 111:49:1074:624`.
+- **VDJ video:** `vdj_swap.py` + `/vdj-swap` shipped 2026-12-27: keeps a VirtualDJ mix export's picture and puts the original audio track back (AAC copied untouched; anything else to AAC 256k), refusing when the audio deck was looped, jumped or retimed. First used on Alok & VIZE ft. Alida "Love Again (DawidDJ Remix) (Video)" (by hand, then re-run by the script to the same result); validated on synthetic exports for the copy, dropped-frame, trim and refusal paths.
 - **Infra:** shared `common/` utils, genre taxonomy, venv + Rust build in place. Library backup/restore (`common/library_backup.py`) shipped and tested 2026-11-21.
 
 ## Constraints and Conventions
@@ -102,6 +103,9 @@ ydj-music-studio/
 │   └── apply.py                   # In-place library conversion: "-backup" copy, verify, swap; log in data/conversions.log (--delogo swaps in a checked [delogo].mp4)
 ├── delogo/                        # Detect + erase fixed overlays (logos, credit text) burned into a video (see README)
 │   └── delogo.py                  # Colour-agnostic detection, removelogo fill while on screen; preview in data/previews/
+├── vdj-video/                     # Original audio back on a VirtualDJ video-mix export (see README; /vdj-swap)
+│   ├── vdj_swap.py                # Offset check, build (x264 CRF 23 + AAC copy or 256k), verification
+│   └── avcheck.swift              # AVFoundation check: both tracks playable, audio decodes in full
 └── src/
     └── ydj_mixer_engine/          # Rust SA + Held-Karp engine
         ├── Cargo.toml             # pyo3 + rand deps
@@ -378,38 +382,11 @@ karaoke-process "/path/to/video.mp4" -f 90                        # still-frame 
 karaoke-process "/path/to/video.mp4" -b 20% -l 20% --corners-only -f 20  # corners-only mask preview
 ```
 
-**Putting the original audio back on a VirtualDJ video-mix export** (first
-done 2026-12-27, Alok & VIZE ft. Alida "Love Again (DawidDJ Remix) (Video)").
-The owner mixes an extended or remix audio track against a shorter music video
-in VirtualDJ and exports an mp4. The export re-encodes the audio (AAC 256k,
-with VirtualDJ's gain: −4 dB there) and writes 720p30 H.264 at ~5.8 Mbps even
-from a 1080p25 source. Keep its picture, replace its audio:
-- **Align first.** Cross-correlate the export's audio against the source track
-  and confirm one constant offset at start, middle and end (no tempo change, no
-  jumps); it was +73 ms. Delay the video by the offset in whole frames and trim
-  the sub-frame remainder from the audio when those samples are silence.
-- **The result must be `.mp4` with AAC.** Apple (AVFoundation) ignores an MP3
-  track stream-copied into `.mp4`, so Music and QuickTime play it silent. A
-  `.mov` holds MP3 untouched and VirtualDJ plays it, but Mixed In Key won't
-  open `.mov` and the library holds none.
-- **Clipping:** `aac_at` takes 16-bit input only, and loud masters decode above
-  full scale (+3.16 dBFS, 41k samples, there), so lower the level before the
-  16-bit conversion.
-- Music read the `-metadata` title, artist, genre and year on import.
-
-```bash
-# offset 73 ms = 2 frames at 30 fps (2 x 33.3 ms) + 278 silent samples at 44.1 kHz;
-# stop=163 holds the export's last (black) frame while the source fades out
-ffmpeg -i export.mp4 -i source.mp3 -map 0:v:0 -map 1:a:0 \
-  -vf "tpad=start=2:start_mode=clone:stop=163:stop_mode=clone" \
-  -c:v libx264 -preset slow -crf 23 -pix_fmt yuv420p \
-  -af "atrim=start_sample=278,asetpts=PTS-STARTPTS,volume=-4dB,aresample=out_sample_fmt=s16:dither_method=triangular" \
-  -c:a aac_at -aac_at_mode cvbr -b:a 256k \
-  -map_metadata -1 -metadata title="… (Video)" -metadata artist="…" \
-  -metadata genre="…" -metadata date=YYYY -movflags +faststart out.mp4
-```
-CRF 23 was chosen from a trial against the export (VMAF 95.3 / 94.1 / 93.3 /
-92.4 at CRF 20 / 22 / 23 / 24): 187 MB became 59 MB.
+**Putting the original audio back on a VirtualDJ video-mix export**: `/vdj-swap`
+(`vdj-video/vdj_swap.py`; how it works, its limits and VirtualDJ's recording
+settings in `vdj-video/README.md`). The result is always `.mp4` with AAC:
+Apple plays an MP3 track inside `.mp4` silent, and Mixed In Key won't open
+`.mov`.
 
 ### Mixer Usage (Current)
 `run-mixer.sh` is the supported entry point — it sources `~/.cargo/env` and the
@@ -471,6 +448,7 @@ Project-local commands (defined in `.claude/commands/`):
 - `/fill-missing-genres-years` — End-to-end workflow: research → LLM/web fill → interactive tagging
 - `/resolve-inconsistencies` — Detect and resolve year/genre conflicts across track variants (229 groups reported at first detection, 2026-02-14)
 - `/ydj-dl` — Download new songs from the "ydj dl" YouTube playlist, then dry-run the rename
+- `/vdj-swap` — Put the original audio track back on a VirtualDJ video-mix export, checked, ready to import
 
 Session lifecycle is owned by the installed GTD skills, not by this project:
 `gtd-start-session` to open, `gtd-finish-session` to close (it owns TODO

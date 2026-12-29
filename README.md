@@ -4,13 +4,14 @@ A comprehensive DJ music production and library management system for organizing
 
 ## Overview
 
-YDJ Music Studio addresses five core workflows for DJs:
+YDJ Music Studio addresses six core workflows for DJs:
 
 1. **Playlist Optimization** — Harmonic mixing via Camelot wheel + BPM continuity. Rust engine combines simulated annealing with Held-Karp exact DP for n ≤ 20 (provably optimal, seconds at that size).
 2. **Library Management** — Live AppleScript reads/writes, LLM-powered genre tagging from a canonical 31-genre taxonomy, interactive duplicate/inconsistency resolution.
 3. **YouTube Downloads** — yt-dlp downloads straight to Apple-ready H.264/AAC `.mp4` → rename to `Artist - Title (Video/Karaoke/Lyrics Video)` format using a live Apple Music artist list; still-picture uploads kept as `.m4a` audio.
 4. **Karaoke Video Prep** — Luminance-LUT pipeline turning a karaoke YouTube video into a black/white/sung-color overlay layer for Final Cut Pro `screen`/`add` blending. Optional `--no-lut` mode preserves multi-color text on a black background. Intro/outro preserve-or-blackout, zoom in/out, inverted-band polarity, outline halo, background darken, and a SwiftUI front-end.
 5. **Video Repair** — `pillarbox/` finds videos whose picture doesn't fill 16:9 and crops or non-linearly fills them; `delogo/` finds fixed logos and credit text burned into a video and erases them while they are on screen. Both swap results into the library in place, with a backup and audio/tags verified unchanged.
+6. **VDJ Video** — `vdj-video/` keeps the picture of a VirtualDJ mix export (an extended or remix track played untouched, the radio-edit music video cue-jumped or looped to follow it) and puts the original audio track back in place of VirtualDJ's re-encode, lined up to the sample and checked (`/vdj-swap`).
 
 ## Key Features
 
@@ -128,6 +129,14 @@ venv/bin/python pillarbox/apply.py --trash-backups VIDEO # once happy: backups t
 
 See `pillarbox/README.md` and `delogo/README.md` for how detection works and its limits.
 
+### VDJ Video
+```bash
+venv/bin/python3 vdj-video/vdj_swap.py ~/Desktop/Untitled.mp4 --track-id ID --analyse  # offset, plan
+venv/bin/python3 vdj-video/vdj_swap.py ~/Desktop/Untitled.mp4 --track-id ID            # build + check
+```
+
+`/vdj-swap` runs the whole job; see `vdj-video/README.md`.
+
 ## Project Structure
 
 ```
@@ -139,6 +148,7 @@ ydj-music-studio/
 ├── karaoke-processing/  # karaoke-process script + SwiftUI GUI + reference doc
 ├── pillarbox/           # Find + fix videos with bars baked in; in-place apply with backup
 ├── delogo/              # Find + erase fixed logos / credit text burned into a video
+├── vdj-video/           # Original audio back on a VirtualDJ video-mix export
 └── src/ydj_mixer_engine/# Rust SA + Held-Karp engine (PyO3/maturin)
 ```
 
@@ -150,7 +160,7 @@ Each subfolder contains its own `CLAUDE.md` for focused AI agent context and dom
 - **[PROJECT-LOCAL-CONTEXT.md](PROJECT-LOCAL-CONTEXT.md)** - Current operating knowledge: constraints, commands, paths, integrations
 - **[SESSION-LOG.md](SESSION-LOG.md)** - Session history (older entries in [ARCHIVE/SESSION-LOG.md](ARCHIVE/SESSION-LOG.md))
 - **[TODO.md](TODO.md)** - Canonical tasks and current next actions
-- **Subfolder READMEs** - Domain-specific documentation for mixer, library-management, downloads, pillarbox, delogo
+- **Subfolder READMEs** - Domain-specific documentation for mixer, library-management, downloads, pillarbox, delogo, vdj-video
 
 ## Status by Area
 
@@ -160,6 +170,7 @@ Each subfolder contains its own `CLAUDE.md` for focused AI agent context and dom
 - **Karaoke** — `karaoke-process` script (`~/.local/bin/karaoke-process`) + SwiftUI GUI (`/Applications/KaraokeProcessGUI.app`), mature and in use.
 - **Pillarbox** — scan, widen and in-place apply shipped; 231 videos converted in place. Open: categories not yet treated (see `PROJECT-LOCAL-CONTEXT.md`).
 - **Delogo** — detection, erase and in-place swap (`apply.py --delogo`) shipped 2026-11-20; used per chosen video. Known false hit: static scenes with flickering light.
+- **VDJ Video** — `vdj_swap.py` + `/vdj-swap` shipped 2026-12-27: AAC sources copied untouched, others to AAC 256k; refuses when the audio deck was looped, jumped or retimed.
 - **Infra** — shared `common/` utilities, genre taxonomy, venv + Rust build, tested library backup/restore (`common/library_backup.py`).
 
 See [PLANNING.md](PLANNING.md) for the design breakdown and [PROJECT-LOCAL-CONTEXT.md](PROJECT-LOCAL-CONTEXT.md) for current state.
@@ -168,7 +179,7 @@ See [PLANNING.md](PLANNING.md) for the design breakdown and [PROJECT-LOCAL-CONTE
 
 - **Python 3.14** — pandas, numpy, mutagen
 - **Rust + PyO3 + maturin** — mixer SA + Held-Karp optimizer (`src/ydj_mixer_engine/`)
-- **Bash + ffmpeg** — media processing (downloads, karaoke-process); ffmpeg driven from Python for video repair (pillarbox, delogo)
+- **Bash + ffmpeg** — media processing (downloads, karaoke-process); ffmpeg driven from Python for video repair (pillarbox, delogo) and VDJ video
 - **AppleScript** — live Apple Music reads + writes (year, genre, playlists)
 - **MusicBrainz API** — release dates and genre lookups for missing metadata
 
