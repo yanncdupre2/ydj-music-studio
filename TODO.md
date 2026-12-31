@@ -11,7 +11,7 @@ or edit tasks through the close request's `task_changes`, never by hand.
 
 ## Next
 
-- [ ] Pick which of the 35 songs from '100 most streamed edm songs' not in the library to queue in 'ydj dl' (list: ~/Movies/YouTube Downloads/edm-streamed-library-check.xlsx), then move the compilation video out of that folder [library] <!-- gtd-task: 4ad17b43-d171-4973-aeb1-c37e6ab8235b -->
+- [ ] Pick which of the 35 songs from '100 most streamed edm songs' not in the library to queue in 'ydj dl' (list: ~/Movies/YouTube Downloads/edm-streamed-library-check.xlsx; the compilation video is in compilation-check/ there) [library] <!-- gtd-task: 4ad17b43-d171-4973-aeb1-c37e6ab8235b -->
 
 ## Later
 

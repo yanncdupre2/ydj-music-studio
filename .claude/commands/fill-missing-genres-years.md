@@ -37,4 +37,5 @@ Tell the user: a Terminal window has opened. Press 1 (primary genre), 2 (alterna
 - The 31 valid YDJ genres are in `common/genres.json` — always map to one of those
 - Strip "(Video)" / "(Lyric Video)" from titles before web searching
 - MusicBrainz rate limit is 1 req/sec (already handled in the script)
-- If the playlist is empty, inform the user that all tracks already have genre and year set
+- "Genre or Year Blank" does not cover the whole library: on 2026-12-31 it was empty while 1,727 library tracks had no genre, and 16 tracks imported that day were not in it. After an import, write the new tracks to a JSON list of `{"track_id": "<database ID>", "artist": …, "name": …}` and run Step 1 with `--input that.json` in place of `--playlist "Genre or Year Blank"`
+- If the playlist is empty and nothing was just imported, inform the user that every track it covers already has genre and year set

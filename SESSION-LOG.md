@@ -2,25 +2,29 @@
 
 ## Recent Sessions
 
-### 2026-12-28 — Session close
+### 2026-12-31 — Session close
 
-<!-- gtd-session: 60ed8182-6651-4b96-9a88-6efe886736ec -->
+<!-- gtd-session: 35fa1bc8-55a6-4eae-ba83-4c3263da088b -->
 
 **Outcomes:**
-- New area VDJ video: `vdj-video/vdj_swap.py` (alignment, plan, build, checks), `vdj-video/avcheck.swift` (AVFoundation playability check) and the `/vdj-swap` command, documented in `vdj-video/README.md`. It keeps a VirtualDJ mix export's picture and puts the original audio track back.
-- Validated on the Love Again (DawidDJ Remix) export (same result as the hand-made file: +73 ms, 59 MB, sync 0.0 ms, macOS plays it) and on synthetic exports from an AAC track: copy with held frames, dropped frames, 2 s trim, another song leaking in (warned). Tempo +0.3%, a 10 s jump and the wrong source were refused.
-- Testing caught and fixed two bugs: a jump on the audio deck was accepted as 'effects', and the copy-mode packet check misread ffmpeg's framemd5 lines.
-- PLANNING.md gains the VDJ video area; PROJECT-LOCAL-CONTEXT.md's long recipe from the previous close became a pointer to the README; README.md lists the sixth workflow.
+- /ydj-dl: 26 playlist entries, 25 downloaded, 1 already in the archive, 0 failed (the first try failed until Safari was signed in again).
+- 8 downloads duplicated library videos and went to the Trash: 5 identical, and Night Fever, Stayin' Alive and Rhythm Is A Dancer the same picture with black bars added at half the bitrate. The '100 most streamed edm songs' compilation moved to ~/Movies/YouTube Downloads/compilation-check/.
+- 17 files renamed (rename_youtube.py --apply, 8 by hand; The Isley Brothers - Shout became .m4a, a still picture) and imported one at a time, then verified: name, artist, kind, one copy each, length, identical streams.
+- David Guetta - Megamashup (Video): track 57833, in about 40 playlists, now holds the 1080p download in place of its 720p file, with its tags carried over (Mixed In Key, Serato, BPM 128, comment). The duplicate entry the import made was removed with Keep File, and both extra files deleted with rm at the owner's request.
+- Year and genre written to 15 new tracks: 16 researched through /fill-missing-genres-years from an --input list, after a library backup (2026-12-31 10.48.09). Techno History - Vivaldi & Mozart & Beethoven Techno Session (Video) is no longer in the library; its download is still in ~/Movies/YouTube Downloads/.
+- PROJECT-LOCAL-CONTEXT.md records the -54 retry and media kind on import, the same-path file swap and the AppleScript Keep File delete; the fill command now says 'Genre or Year Blank' misses fresh imports (it was empty while 1,727 library tracks had no genre).
 
 **Decisions:**
-- The audio deck stays untouched in these mixes (no loop, jump, scratch, tempo or pitch change), so the script refuses rather than rebuilds when the offset is not constant. No rebuilding of looped audio in v1.
-- AAC sources are stream-copied and the picture shifted by whole frames (sync error at most half a frame); MP3 and other formats become AAC 256k (aac_at), aligned exactly, with gain lowered to a -1 dBFS peak when the master would clip. Output is always .mp4 with AAC.
-- The output ends with the export unless the source continues only as a quiet fade, which is kept over the held last frame; --end overrides. Video is libx264 CRF 23 at the export's resolution.
-- The tool stops at a checked file; the owner plays it in VirtualDJ, imports it, tags it in Mixed In Key and adds it to the playlists.
+- Megamashup: the 1080p download replaces the 720p file under the same track, rather than a second entry (owner).
+- Bee Gees - You Should Be Dancing (John Travolta Edit) (Video) stays as a separate version: a full-frame 1080p fan edit, unlike the library's 480p video.
+- Tags as the owner chose them: Smalltown Boy (Dj John VDW 2026 Remix) takes 1984 by the remix rule; Whigfield - Saturday Night (Video) stays 1993 like the library's audio copy (Wikipedia gives a 1992 Italian release); Big Soul - Le Brio filed as Rock.
 
 **Unresolved:**
-- VirtualDJ records at 1280x720 (recordVideoResolution default); 1920x1080 is available in Settings → Options if the owner wants full-HD exports. Not changed: VirtualDJ's files are never edited by scripts.
+- The 17 downloads are still in ~/Movies/YouTube Downloads/; Techno History's is now its only copy.
+- The new tracks are in no DJ playlist yet and have no BPM or key (Mixed In Key).
+- Megamashup (Video).mp4.vdjstems was built from the 720p file's audio; VirtualDJ may need to rebuild it (VirtualDJ files are never edited by scripts).
+- Stray library track 'Usher ft. - Yeah! (Video)' (folder 'Usher ft_', added 2023-06-24): flagged, not decided.
 
 **Possible next-session objectives:**
-- Check We Are the World 25's start and end keys on the keyboard and write its comment (the Now task) (recommended)
-- Use /vdj-swap on the next VirtualDJ video-mix export
+- Add the 15 new tracks to MASTER LIST DJ VIDEO / DJ AUDIO (right-click Add to Playlist), run them through Mixed In Key, then coverage_audit (recommended)
+- Check We Are the World 25's start and end keys on the keyboard and write its comment (the Now task)

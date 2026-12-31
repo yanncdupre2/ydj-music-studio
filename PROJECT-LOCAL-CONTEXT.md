@@ -306,6 +306,13 @@ Mixed In Key would not open):
   and other metadata. VirtualDJ loses the cue points of a moved file (accepted;
   see PLANNING). A script could set `location` of a `file track` instead (the
   dictionary marks it writable), but that is untested here.
+- **Swapping a better file in at the same path** needs no relink (2026-12-31,
+  David Guetta - Megamashup (Video), 720p to 1080p, as `pillarbox/apply.py`
+  does): write the old file's tags onto a copy of the new one with mutagen
+  (they hold Mixed In Key's key, energy, beatgrid and cue atoms and Serato's
+  markers), check the tags, streams and length, then `os.replace` it over the
+  library file. Moving the old file to the Trash instead would not work: Music
+  follows the moved file.
 
 **Importing files** (learned on the 2026-11-11 Lefaou import, 1,449 MP3s):
 - `add {files…} to user playlist "…"` is unreliable in batches: it can return
@@ -314,6 +321,10 @@ Mixed In Key would not open):
   then find the new track by artist + name + `date added`, and `duplicate` it
   to the playlist. Look the track up before every add, so a retry never adds
   it twice.
+- Setting a tag straight after `add` can fail with error -54 while Music is
+  still taking the file in; the same write works moments later, so retry it
+  every 2 s (2026-12-31 import, 17 files). Set `media kind` to music video on
+  an added video.
 - Music copies an added file into
   `~/Music/iTunes/iTunes Music/Music/<Artist>/<Album>/`, so the source file is
   free to delete once the import is verified.
@@ -457,7 +468,9 @@ for a strategic review. The retired `/rebaseline-project` and
 `/update-project-status` commands no longer exist.
 
 ## Notes
-- Smart playlist "Genre or Year Blank" drives the missing-metadata tagging workflow
+- Smart playlist "Genre or Year Blank" drives the missing-metadata tagging workflow.
+  It does not hold fresh imports, so tag those from an `--input` list (see
+  `.claude/commands/fill-missing-genres-years.md`)
 - "Ignore year or genre inconsistencies" playlist filters out already-resolved groups
 - Year rule: variants (remix, extended, edit, video, live) take the song's original
   release year — MusicBrainz and purchased copies often carry reissue/compilation
@@ -484,5 +497,8 @@ for a strategic review. The retired `/rebaseline-project` and
   streams or frames, not the title: labels like "(Lyric Video)" and
   "(Lyrics Video)" sat on identical files, while identical titles sometimes
   hid different videos. Remove the extra in Music.app; when two entries share
-  one file, choose Keep File, or the remaining entry loses its video.
+  one file, choose Keep File, or the remaining entry loses its video. An
+  AppleScript `delete` (only when the owner asks for one) waits on that
+  Trash/Keep File dialog and times out (-1712); send it inside `ignoring
+  application responses`, then click the button through System Events.
 - XML export (`~/YDJ Library.xml`) used for bulk detection; AppleScript used for reads/writes
